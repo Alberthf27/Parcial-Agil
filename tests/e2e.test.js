@@ -59,6 +59,8 @@ async function runTestSuite() {
     await page.click('#btn-open-modal-crear');
     await page.waitForSelector('#modal-crear-obligacion:not(.hidden)');
 
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', Date.now().toString().slice(-8));
     await page.fill('#crear-descripcion', 'Prueba Inconsistencia Fechas');
     await page.fill('#crear-beneficiario', 'Proveedor Test');
     await page.fill('#crear-ruc', '20100047218');
@@ -78,16 +80,20 @@ async function runTestSuite() {
     await page.waitForSelector('#modal-crear-obligacion', { state: 'hidden' });
   });
 
+  const rucFactura = '20' + Date.now().toString().slice(-9);
+  const nombreFactura = 'Claro Telecomunicaciones ' + rucFactura.slice(-4);
   // TEST 4: Registro Válido con RUC y Tipo Comprobante
   await test('HU-02: Registro ágil de obligación con RUC válido', async () => {
     await page.click('#btn-open-modal-crear');
     await page.waitForSelector('#modal-crear-obligacion:not(.hidden)');
 
-    const uniqueId = Date.now().toString().slice(-4);
+    const uniqueId = rucFactura.slice(-4);
     await page.selectOption('#crear-categoria', 'servicio');
     await page.selectOption('#crear-tipo-comprobante', 'Factura Electrónica');
-    await page.fill('#crear-beneficiario', `Claro Telecomunicaciones ${uniqueId}`);
-    await page.fill('#crear-ruc', '20' + Date.now().toString().slice(-9));
+    await page.fill('#crear-beneficiario', nombreFactura);
+    await page.fill('#crear-ruc', rucFactura);
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', '1234');
     await page.fill('#crear-descripcion', `Servicio de Enlace Troncal #${uniqueId}`);
     await page.fill('#crear-monto', '780.00');
 
@@ -107,6 +113,25 @@ async function runTestSuite() {
 
     await page.fill('#buscador-asistente', '');
     await page.waitForTimeout(300);
+  });
+
+  await test('Factura duplicada y confirmación de razón social', async () => {
+    await page.click('#btn-open-modal-crear');
+    await page.fill('#crear-beneficiario', 'Empresa diferente');
+    await page.fill('#crear-ruc', rucFactura);
+    await page.fill('#crear-serie', ' f001 ');
+    await page.fill('#crear-numero', '00001234');
+    await page.fill('#crear-descripcion', 'Cambio de concepto');
+    await page.fill('#crear-monto', '925.50');
+    const guardar = page.locator('#form-crear-obligacion button[type="submit"]');
+    await guardar.click();
+    await page.waitForSelector('#crear-alerta-ruc:not(.hidden)');
+    assert((await page.textContent('#crear-alerta-ruc')).includes(nombreFactura));
+    await page.check('#crear-confirmar-ruc');
+    await guardar.click();
+    await page.getByText(/Ya existe un comprobante con el mismo RUC/).waitFor();
+    assert(await page.isVisible('#modal-crear-obligacion'));
+    await page.locator('#modal-crear-obligacion .btn-close-modal').first().click();
   });
 
   // TEST 5: Buscador en tiempo real

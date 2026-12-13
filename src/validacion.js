@@ -1,3 +1,4 @@
+const Documento = require('../public/js/documento');
 const categorias = ['servicio', 'impuesto', 'proveedores', 'prestamo'];
 const tipos = ['Factura Electrónica', 'Recibo por Honorarios', 'Recibo Servicios Públicos',
     'Declaración Jurada PDT', 'Liquidación de Crédito', 'Boleta de Venta', 'Cronograma Bancario'];
@@ -58,6 +59,9 @@ function obligaciones(body, anterior) {
     const beneficiario = texto(body.beneficiario, 'El beneficiario', 2, 150);
     exigir(typeof doc === 'string' && /^(?:\d{8}|(?:10|15|17|20)\d{9})$/.test(doc) && !/^0+$/.test(doc),
         'Ingresa un DNI de 8 dígitos o un RUC de 11 con prefijo 10, 15, 17 o 20.');
+    const identidad = Documento.validar(tipo, doc, body.serie, body.numero);
+    exigir(!identidad.error, identidad.error);
+    exigir(!identidad.serie || !body.generar_cuotas, 'Usa Liquidación de Crédito para generar un cronograma.');
     exigir(decimal(monto) && Number(monto) > 0, 'Monto positivo obligatorio con máximo dos decimales.');
     const hoy = ahoraPeru().slice(0, 10);
     exigir(fecha(emision) && fecha(vence) && emision <= hoy && vence >= emision,
@@ -89,7 +93,7 @@ function obligaciones(body, anterior) {
         const concepto = descripcion + (extra ? ' (' + extra + ')' : '');
         exigir(fecha(fechaCuota) && concepto.length <= 255, 'La cuota supera 2035 o el concepto es demasiado largo.');
         const centimos = Math.floor(total / n) + (i < total % n ? 1 : 0);
-        return {categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
+        return {...identidad, categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
             monto:centimos/100, fecha_emision:emision, fecha_vencimiento:fechaCuota, cuota_info:etiqueta};
     });
 }

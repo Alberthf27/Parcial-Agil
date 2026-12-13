@@ -43,6 +43,9 @@
    - Factura Electrónica, Recibo por Honorarios, Recibo Servicios Públicos, Declaración Jurada PDT, Liquidación de Crédito, Boleta de Venta.
 3. **Validación de Identificador Fiscal:**
    - RUC de 11 dígitos (validación de prefijos 10, 15, 17, 20) o DNI de 8 dígitos.
+   - Para facturas, boletas y recibos por honorarios se exige RUC, serie alfanumérica de cuatro caracteres y correlativo positivo de hasta ocho dígitos. El sistema normaliza la serie a mayúsculas y completa el número con ceros a la izquierda.
+   - Se bloquea repetir RUC, tipo, serie y número entre registros pendientes y pagados. Una anulación permite volver a registrar el documento corregido. Cambiar la razón social para un RUC conocido requiere confirmación.
+   - Los registros históricos sin numeración conservan su información. Al editar un comprobante numerado antiguo hay que completar su identificación. Solo se pueden detectar coincidencias exactas entre documentos que ya tienen dichos datos.
 4. **Semáforo de Vencimiento:**
    - **Mora Activa:** Vencimiento < Fecha actual y `estado == 'pendiente'`.
    - **Vencimiento Inminente:** Faltan entre 0 y 3 días y `estado == 'pendiente'`.

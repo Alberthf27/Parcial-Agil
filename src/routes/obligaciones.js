@@ -1,3 +1,4 @@
+const Documento = require('../../public/js/documento');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -148,6 +149,7 @@ router.get('/', async (req, res) => {
                 (o.descripcion || '').toLowerCase().includes(queryClean) ||
                 (o.beneficiario || '').toLowerCase().includes(queryClean) ||
                 (o.ruc_beneficiario || '').toLowerCase().includes(queryClean) ||
+                Documento.etiqueta(o).toLowerCase().includes(queryClean) ||
                 (o.tipo_comprobante || '').toLowerCase().includes(queryClean) ||
                 (o.nro_operacion || '').toLowerCase().includes(queryClean)
             );
@@ -182,8 +184,19 @@ router.get('/', async (req, res) => {
 
 const manejar = fn => (req,res,next) => fn(req,res).catch(next);
 
+async function confirmarProveedor(req, res, fila) {
+    if (fila.ruc_beneficiario.length !== 11 || req.body.confirmar_razon_social === true) return true;
+    const nombres = await db.nombresProveedor(fila.ruc_beneficiario, Number(req.params.id || 0));
+    const normalizar = nombre => nombre.normalize('NFC').toUpperCase().replace(/[.\s]+/g, '');
+    if (!nombres.length || nombres.some(n => normalizar(n) === normalizar(fila.beneficiario))) return true;
+    res.status(409).json({ok:false, confirmar_razon_social:true, proveedor:nombres[0],
+        mensaje:'Este RUC ya tiene registrada otra razón social. Verifica el emisor.'});
+    return false;
+}
+
 router.post('/', manejar(async (req,res) => {
     const filas = valid.obligaciones(req.body);
+    if (!await confirmarProveedor(req,res,filas[0])) return;
     const nuevas = (await db.crear(filas, req.session.usuario.id)).map(enrichObligacionWithSemaforo);
     res.status(201).json({ok:true, mensaje:'Registro completado.',
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
@@ -211,7 +224,9 @@ async function pendiente(req) {
 
 router.put('/:id', manejar(async (req,res) => {
     const item = await pendiente(req);
-    return modificar(req,res,valid.obligaciones(req.body,item)[0]);
+    const fila = valid.obligaciones(req.body,item)[0];
+    if (!await confirmarProveedor(req,res,fila)) return;
+    return modificar(req,res,fila);
 }));
 
 router.post('/:id/anular', manejar(async (req,res) => {
@@ -239,7 +254,8 @@ router.use((error,req,res,next) => {
     if (error.estadoHttp) return res.status(error.estadoHttp).json({ok:false, mensaje:error.message});
     if (error.code === '23505') {
         const mensajes = {
-            compromiso_unico:'Ya existe una obligación con el mismo documento, importe y vencimiento.',
+            documento_unico:'Ya existe un comprobante con el mismo RUC, tipo, serie y número. Revisa el registro original.',
+            compromiso_sin_numero_unico:'Ya existe una obligación con el mismo documento, importe y vencimiento.',
             pago_operacion_unica:'El número de operación ya fue utilizado en otro pago.',
             comprobantes_huella_key:'El comprobante ya fue utilizado en otro pago.'
         };

@@ -199,6 +199,7 @@ window.GerenteModule = {
 
         if (q) {
             filtradas = filtradas.filter(o =>
+                Documento.etiqueta(o).toLowerCase().includes(q) ||
                 (o.descripcion || '').toLowerCase().includes(q) ||
                 (o.beneficiario || '').toLowerCase().includes(q) ||
                 (o.ruc_beneficiario || '').toLowerCase().includes(q) ||
@@ -296,7 +297,7 @@ window.GerenteModule = {
             tr.innerHTML = `
                 <td class="w-24 whitespace-nowrap">${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 max-w-[150px] lg:max-w-[200px] truncate text-xs" title="${item.descripcion}">
-                    ${item.descripcion}
+                    ${item.descripcion} ${Documento.etiqueta(item)}
                 </td>
                 <td class="w-24 whitespace-nowrap"><span class="chip-category capitalize text-[11px] px-1.5 py-0.5">${item.categoria}</span></td>
                 <td class="w-20 font-mono-numbers text-xs text-slate-600 whitespace-nowrap" title="${item.fecha_vencimiento}">${fechaFormat}</td>
@@ -331,7 +332,7 @@ window.GerenteModule = {
         const fechaText = document.getElementById('visor-fecha');
         const btnDescargar = document.getElementById('visor-descargar');
 
-        titulo.textContent = `Auditoría: ${item.descripcion}`;
+        titulo.textContent = `Auditoría: ${item.descripcion} ${Documento.etiqueta(item)}`;
         subtitulo.textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         opText.textContent = item.nro_operacion || 'Sin registro';
         fechaText.textContent = item.fecha_pago ? (item.fecha_pago + (item.hora_pago ? ' ' + item.hora_pago : '')) : 'No registrada';

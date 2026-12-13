@@ -81,6 +81,8 @@ async function recordFullDemo() {
     await page.selectOption('#crear-categoria', 'proveedores');
     await page.fill('#crear-beneficiario', `Distribuidora Nacional ${uniqueId}`);
     await page.fill('#crear-ruc', '20601234567');
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', Date.now().toString().slice(-8));
     await page.fill('#crear-descripcion', `Suministro de Materiales Lote #${uniqueId}`);
     await page.fill('#crear-monto', '1450.00');
     

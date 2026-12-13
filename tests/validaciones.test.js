@@ -21,8 +21,8 @@ const app = require('../src/server');
 const db = require('../src/db');
 let server, base, asistente, gerente, png;
 const hoy = ahoraPeru().slice(0,10);
-const datos = {categoria:'servicio', descripcion:'Pago de energía', beneficiario:'Compañía S.A.C.',
-    ruc_beneficiario:'20100047218', monto:100, fecha_emision:hoy, fecha_vencimiento:hoy};
+const datos = {tipo_comprobante:'Recibo Servicios Públicos', categoria:'servicio', descripcion:'Pago de energía', beneficiario:'Compañía S.A.C.',
+    ruc_beneficiario:'20999999991', monto:100, fecha_emision:hoy, fecha_vencimiento:hoy};
 
 function api(ruta, cuerpo, cookie=asistente, method=cuerpo ? 'POST':'GET') {
     const headers = {cookie};
@@ -125,7 +125,7 @@ test('PDF repetido, anulación con motivo y bloqueo de borrado',async () => {
     assert.equal((await pagar(4,'6666')).status,409);
 });
 test('Cuotas sin perder céntimos y rechazo de duplicados',async () => {
-    const cuerpo = {...datos,categoria:'prestamo',generar_cuotas:true,num_cuotas:3};
+    const cuerpo = {...datos,tipo_comprobante:'Liquidación de Crédito',categoria:'prestamo',generar_cuotas:true,num_cuotas:3};
     const result = await api('obligaciones',cuerpo);
     assert.equal(result.status,201);
     assert.equal((await result.json()).obligaciones.reduce((s,o)=>s+Math.round(o.monto*100),0),10000);
@@ -142,4 +142,44 @@ test('Dos pagos simultáneos de una deuda y cierre de sesión', async () => {
     const sesion = await login('asistente');
     assert.equal((await api('auth/logout',{},sesion)).status,204);
     assert.equal((await api('obligaciones',null,sesion)).status,401);
+});
+
+test('Identidad fiscal única en alta y edición, incluso entre solicitudes simultáneas', async () => {
+    const factura = {...datos, tipo_comprobante:'Factura Electrónica', serie:' f001 ', numero:' 1234 '};
+    const otra = {...factura, serie:'F001', numero:'00001234', descripcion:'Otro concepto',
+        monto:888, fecha_vencimiento:'2035-01-01'};
+    const resultados = await Promise.all([factura, otra].map(f => api('obligaciones',f)));
+    assert.deepEqual(resultados.map(r=>r.status).sort(),[201,409]);
+    assert.match((await resultados.find(r=>!r.ok).json()).mensaje,/serie y número/);
+    const guardada = (await resultados.find(r=>r.ok).json()).obligacion;
+    assert.equal(guardada.serie,'F001');
+    assert.equal(guardada.numero,'00001234');
+    const segunda = await api('obligaciones',{...guardada,numero:'1235'});
+    assert.equal(segunda.status,201);
+    const ruta = 'obligaciones/'+(await segunda.json()).obligacion.id;
+    assert.equal((await api(ruta,factura,asistente,'PUT')).status,409);
+    assert.equal((await api(ruta,{...factura,numero:'1235'},asistente,'PUT')).status,200);
+    assert.equal((await api('obligaciones',{...factura,ruc_beneficiario:'20999999992'})).status,201);
+    assert.equal((await api('obligaciones',{...factura,serie:'F002'})).status,201);
+    assert.equal((await api('obligaciones',{...factura,serie:'B001',tipo_comprobante:'Boleta de Venta'})).status,201);
+    const busqueda = await api('obligaciones?q=f001-00001234');
+    assert.equal((await busqueda.json()).total,2);
+    assert.match(await (await api('dashboard/export/csv',null,gerente)).text(),/F001-00001234/);
+    assert.equal((await api(ruta+'/anular',{motivo:'Error de digitación'})).status,200);
+    assert.equal((await api('obligaciones',{...factura,numero:'1235'})).status,201);
+});
+
+test('Numeración obligatoria y advertencia por razón social distinta', async () => {
+    const f = {...datos,tipo_comprobante:'Factura Electrónica',serie:'F003',numero:'1',ruc_beneficiario:'20600000001'};
+    for (const cambio of [{serie:''},{serie:'F-01'},{numero:'0'},{numero:'123456789'},{numero:'1E2'},
+        {numero:null},{serie:null},{ruc_beneficiario:'12345678'}]) {
+        assert.equal((await api('obligaciones',{...f,...cambio})).status,400);
+    }
+    assert.equal((await api('obligaciones',f)).status,201);
+    const distinta = {...f,numero:'2',beneficiario:'Otra empresa'};
+    const aviso = await api('obligaciones',distinta);
+    assert.equal(aviso.status,409);
+    assert.equal((await aviso.json()).confirmar_razon_social,true);
+    assert.equal((await api('obligaciones',{...distinta,confirmar_razon_social:true})).status,201);
+    assert.equal((await api('obligaciones',{...distinta,confirmar_razon_social:true})).status,409);
 });

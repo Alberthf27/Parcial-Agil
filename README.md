@@ -76,7 +76,7 @@ Paarcial_Agile/
 
 1. **Prevención de Error Humano:**
    - **Incoherencia de Fechas:** Bloqueo estricto si la fecha de vencimiento es anterior a la fecha de emisión.
-   - **Duplicidad:** Rechazo automático de obligaciones registradas con el mismo proveedor, importe y fecha de vencimiento.
+   - **Duplicidad:** Las facturas, boletas y recibos por honorarios se identifican por RUC del emisor, tipo, serie y número. Los demás documentos se comparan por proveedor, importe y vencimiento.
    - **Anulación con Motivo:** Registro formal del motivo de error de digitación para retirar el pasivo sin borrar trazabilidad.
    - **Sistema Toast:** Eliminación de los `alert()` bloqueantes del navegador por notificaciones contextuales animadas.
 2. **Rigor Legal y Fiscal (SUNAT / Perú):**

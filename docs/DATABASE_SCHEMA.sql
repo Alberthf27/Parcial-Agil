@@ -70,7 +70,25 @@ CREATE TABLE IF NOT EXISTS comprobantes (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pago_operacion_unica
     ON obligaciones (ltrim(nro_operacion, '0')) WHERE estado = 'pagado';
-CREATE UNIQUE INDEX IF NOT EXISTS compromiso_unico
-    ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento) WHERE estado <> 'anulado';
+-- Las filas antiguas conservan ambos campos en NULL hasta su identificación.
+ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS serie VARCHAR(4),
+    ADD COLUMN IF NOT EXISTS numero VARCHAR(8);
+IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
+               AND conname = 'identidad_comprobante_valida') THEN
+    ALTER TABLE obligaciones ADD CONSTRAINT identidad_comprobante_valida CHECK (
+        (serie IS NULL AND numero IS NULL) OR
+        (serie IS NOT NULL AND numero IS NOT NULL AND ruc_beneficiario IS NOT NULL
+         AND tipo_comprobante IS NOT NULL AND ruc_beneficiario ~ '^(10|15|17|20)[0-9]{9}$'
+         AND serie ~ '^[A-Z0-9]{4}$' AND numero ~ '^[0-9]{8}$' AND numero <> '00000000')
+    );
+END IF;
+CREATE UNIQUE INDEX IF NOT EXISTS documento_unico
+    ON obligaciones (ruc_beneficiario, tipo_comprobante, serie, numero)
+    WHERE estado <> 'anulado' AND serie IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS compromiso_sin_numero_unico
+    ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento)
+    WHERE estado <> 'anulado' AND serie IS NULL;
+DROP INDEX IF EXISTS compromiso_unico;
 END;
 $schema$;

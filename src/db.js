@@ -255,18 +255,32 @@ function conflicto(constraint) {
 }
 
 function verificarDuplicado(items, fila) {
-    if (items.some(o => o.id !== fila.id && o.estado !== 'anulado' &&
-        o.ruc_beneficiario === fila.ruc_beneficiario && Number(o.monto) === fila.monto &&
-        o.fecha_vencimiento === fila.fecha_vencimiento)) conflicto('compromiso_unico');
+    for (const o of items) {
+        if (o.id === fila.id || o.estado === 'anulado' || o.ruc_beneficiario !== fila.ruc_beneficiario) continue;
+        if (fila.serie && fila.tipo_comprobante === o.tipo_comprobante &&
+            fila.serie === o.serie && fila.numero === o.numero) conflicto('documento_unico');
+        if (!fila.serie && !o.serie && Number(o.monto) === fila.monto &&
+            o.fecha_vencimiento === fila.fecha_vencimiento) conflicto('compromiso_sin_numero_unico');
+    }
+}
+
+async function nombresProveedor(ruc, id) {
+    if (usePostgres) {
+        const result = await query(`SELECT DISTINCT beneficiario FROM obligaciones
+            WHERE ruc_beneficiario=$1 AND id<>$2 AND estado<>'anulado' ORDER BY beneficiario`, [ruc,id]);
+        return result.rows.map(o => o.beneficiario);
+    }
+    return readLocalDb().obligaciones.filter(o => o.ruc_beneficiario === ruc &&
+        o.id !== id && o.estado !== 'anulado').map(o => o.beneficiario);
 }
 
 async function crear(filas, usuario) {
     if (usePostgres) {
         const result = await query(`INSERT INTO obligaciones
             (categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-             fecha_emision,fecha_vencimiento,cuota_info,creado_por)
+             fecha_emision,fecha_vencimiento,cuota_info,serie,numero,creado_por)
             SELECT categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-                   fecha_emision,fecha_vencimiento,cuota_info,$2
+                   fecha_emision,fecha_vencimiento,cuota_info,serie,numero,$2
             FROM json_populate_recordset(NULL::obligaciones, $1::json) RETURNING *`,
             [JSON.stringify(filas), usuario]);
         return result.rows;
@@ -322,4 +336,4 @@ async function comprobante(id) {
     return readLocalDb().comprobantes?.[id];
 }
 
-module.exports = {cerrar: () => pool?.end?.(), initDatabase, query, crear, actualizar, comprobante, isPostgres: () => usePostgres};
+module.exports = {cerrar: () => pool?.end?.(), initDatabase, query, nombresProveedor, crear, actualizar, comprobante, isPostgres: () => usePostgres};

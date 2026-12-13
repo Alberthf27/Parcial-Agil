@@ -76,6 +76,8 @@ async function recordBentoDemo() {
     await page.selectOption('#crear-tipo-comprobante', 'Factura Electrónica');
     await page.fill('#crear-beneficiario', `TELEFÓNICA DEL PERÚ #${uid}`);
     await page.fill('#crear-ruc', '20100130201');
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', Date.now().toString().slice(-8));
     await page.fill('#crear-descripcion', `Servicio de Fibra Óptica Troncal #${uid}`);
     await page.fill('#crear-monto', (1300 + parseInt(uid % 400, 10)).toFixed(2));
     await page.fill('#crear-emision', '2026-10-25');
