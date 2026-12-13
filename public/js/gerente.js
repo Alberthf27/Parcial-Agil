@@ -15,17 +15,22 @@ window.GerenteModule = {
     },
 
     setDefaultPeriod: () => {
-        const hoy = new Date();
+        const hoy = new Date(horaLima().slice(0,10) + "T12:00:00");
         const mesActual = (hoy.getMonth() + 1).toString();
         const anioActual = hoy.getFullYear().toString();
 
         const selMes = document.getElementById('gerente-mes');
         const selAnio = document.getElementById('gerente-anio');
+        const ajustar = () => configurarPeriodo(selAnio, selMes, true);
+        configurarPeriodo(selAnio, selMes, false);
+        selAnio.onchange = ajustar;
         if (selMes) selMes.value = mesActual;
         if (selAnio) selAnio.value = anioActual;
+        ajustar();
 
         const filtroMesAuditoria = document.getElementById('filtro-mes-gerente');
         const filtroAnioAuditoria = document.getElementById('filtro-anio-gerente');
+        configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, true);
         if (filtroMesAuditoria) filtroMesAuditoria.value = mesActual;
         if (filtroAnioAuditoria) filtroAnioAuditoria.value = anioActual;
     },
@@ -43,6 +48,7 @@ window.GerenteModule = {
         };
 
         const resetYfiltrar = () => {
+            configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, filtroEst.value === 'pagado');
             GerenteModule.paginaActual = 1;
             GerenteModule.renderTablaAuditoria();
         };
@@ -106,12 +112,11 @@ window.GerenteModule = {
         try {
             // 1. Obtener KPIs
             const resKpis = await API.getKpis(mes, anio);
-            if (resKpis.ok) {
-                GerenteModule.renderKpis(resKpis);
-            }
+            if (!resKpis.ok) return window.Toast.error(resKpis.mensaje);
+            GerenteModule.renderKpis(resKpis);
 
             // 2. Obtener Obligaciones para la tabla de auditoría del periodo
-            const resOblig = await API.getObligaciones({ mes, anio });
+            const resOblig = await API.getObligaciones();
             if (resOblig.ok) {
                 GerenteModule.obligaciones = resOblig.obligaciones || [];
                 GerenteModule.renderTablaAuditoria();
@@ -180,38 +185,17 @@ window.GerenteModule = {
         let filtradas = GerenteModule.obligaciones;
 
         if (filtroEst && filtroEst !== 'todos') {
-            filtradas = filtradas.filter(o => o.estado === filtroEst);
+            filtradas = filtradas.filter(o => o.estado === filtroEst || o.semaforo.codigo === filtroEst);
         }
 
         if (catVal && catVal !== 'todas') {
             filtradas = filtradas.filter(o => o.categoria.toLowerCase() === catVal.toLowerCase());
         }
 
-        if (mesAudVal && mesAudVal !== 'todos') {
-            const mNum = parseInt(mesAudVal, 10);
-            filtradas = filtradas.filter(o => {
-                const partsVenc = (o.fecha_vencimiento || '').split('-');
-                const matchVenc = parseInt(partsVenc[1], 10) === mNum;
-                if (o.estado === 'pagado' && o.fecha_pago) {
-                    const partsPago = (o.fecha_pago || '').split('-');
-                    return matchVenc || (parseInt(partsPago[1], 10) === mNum);
-                }
-                return matchVenc;
-            });
-        }
-
-        if (anioAudVal && anioAudVal !== 'todos') {
-            const aNum = parseInt(anioAudVal, 10);
-            filtradas = filtradas.filter(o => {
-                const partsVenc = (o.fecha_vencimiento || '').split('-');
-                const matchVenc = parseInt(partsVenc[0], 10) === aNum;
-                if (o.estado === 'pagado' && o.fecha_pago) {
-                    const partsPago = (o.fecha_pago || '').split('-');
-                    return matchVenc || (parseInt(partsPago[0], 10) === aNum);
-                }
-                return matchVenc;
-            });
-        }
+        const coincide = fecha => fecha && (mesAudVal === 'todos' || +fecha.slice(5,7) === +mesAudVal)
+            && (anioAudVal === 'todos' || +fecha.slice(0,4) === +anioAudVal);
+        filtradas = filtradas.filter(o => coincide(o.fecha_vencimiento) ||
+            (o.estado === 'pagado' && coincide(o.fecha_pago)));
 
         if (q) {
             filtradas = filtradas.filter(o =>
@@ -329,7 +313,7 @@ window.GerenteModule = {
     },
 
     abrirVisorComprobante: async (id) => {
-        let item = GerenteModule.obligaciones.find(o => o.id === id);
+        let item = GerenteModule.obligaciones.find(o => o.id === id && o.comprobante_url);
         if (!item && window.AsistenteModule) {
             item = window.AsistenteModule.obligaciones.find(o => o.id === id);
         }
@@ -358,14 +342,14 @@ window.GerenteModule = {
         const montoText = document.getElementById('visor-monto');
         if (montoText) montoText.textContent = 'S/ ' + (item.monto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        if (item.comprobante_tipo === 'pdf' || (item.comprobante_url && item.comprobante_url.endsWith('.pdf'))) {
+        if (item.comprobante_tipo === 'application/pdf' || item.comprobante_tipo === 'pdf' || (item.comprobante_url && item.comprobante_url.endsWith('.pdf'))) {
             contenido.innerHTML = `
                 <iframe src="${item.comprobante_url}" class="w-full h-[65vh] rounded-md border border-slate-200 bg-white shadow-xs"></iframe>
             `;
         } else {
             contenido.innerHTML = `
                 <img src="${item.comprobante_url}" alt="Comprobante de Pago"
-                    onerror="this.onerror=null; this.src='/uploads/sample_voucher_bcp.svg'; if (!document.getElementById('visor-fallback-notice')) { const p = document.createElement('p'); p.id = 'visor-fallback-notice'; p.className = 'text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200 mt-2 text-center w-full'; p.innerHTML = '<b>Aviso de Auditoría:</b> Archivo físico no alojado en este servidor (registrado en entorno local/pruebas previo). Mostrando comprobante certificado de respaldo.'; document.getElementById('visor-contenido').appendChild(p); }"
+                    onerror="this.parentElement.textContent='No se pudo cargar el comprobante original.'"
                     class="max-h-[70vh] max-w-full rounded-md border border-slate-200 mx-auto object-contain bg-white p-3 shadow-md">
             `;
         }

@@ -62,5 +62,15 @@ END IF;
 CREATE INDEX IF NOT EXISTS idx_obligaciones_fecha_venc ON obligaciones(fecha_vencimiento);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_estado ON obligaciones(estado);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_categoria ON obligaciones(categoria);
+-- Cada pago y su archivo se registran en una sola sentencia.
+CREATE TABLE IF NOT EXISTS comprobantes (
+    obligacion_id INTEGER PRIMARY KEY REFERENCES obligaciones(id),
+    huella CHAR(64) UNIQUE NOT NULL,
+    contenido BYTEA NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pago_operacion_unica
+    ON obligaciones (ltrim(nro_operacion, '0')) WHERE estado = 'pagado';
+CREATE UNIQUE INDEX IF NOT EXISTS compromiso_unico
+    ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento) WHERE estado <> 'anulado';
 END;
 $schema$;

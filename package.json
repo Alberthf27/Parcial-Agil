@@ -9,7 +9,8 @@
     "test": "node tests/e2e.test.js",
     "css": "tailwindcss --content \"./public/**/*.{html,js}\" -o public/dist/tailwind.css --minify",
     "prestart": "npm run css",
-    "predev": "npm run css"
+    "predev": "npm run css",
+    "test:validaciones": "node --test tests/validaciones.test.js"
   },
   "keywords": [
     "cashflow",
@@ -27,10 +28,13 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-session": "^1.19.0",
     "lucide": "^1.91.0",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.13.1",
+    "sharp": "^0.34.5",
     "tailwindcss": "^3.4.19"
   },
   "devDependencies": {

@@ -1,23 +1,11 @@
 // auth.js - Control de Sesión, Roles y Permisos en el Cliente
 
 const AUTH = {
-    TOKEN_KEY: 'cashflow_user_session',
-
-    getUser: () => {
-        try {
-            const raw = localStorage.getItem(AUTH.TOKEN_KEY);
-            return raw ? JSON.parse(raw) : null;
-        } catch (e) {
-            return null;
-        }
-    },
-
-    setUser: (userData) => {
-        localStorage.setItem(AUTH.TOKEN_KEY, JSON.stringify(userData));
-    },
-
-    logout: () => {
-        localStorage.removeItem(AUTH.TOKEN_KEY);
+    usuario: null,
+    getUser: () => AUTH.usuario,
+    setUser: user => { AUTH.usuario = user; },
+    logout: async () => {
+        await fetch('/api/auth/logout', {method:'POST'});
         window.location.reload();
     },
 
@@ -86,8 +74,12 @@ document.addEventListener('DOMContentLoaded', () => {
         loginError.classList.remove('hidden');
     }
 
-    // Inicializar Vista inicial
-    renderAppView();
+    fetch('/api/auth/session').then(res => res.json()).then(({usuario}) => {
+        if (usuario && !AUTH.getUser()) {
+            AUTH.setUser(usuario);
+            renderAppView();
+        }
+    }).catch(() => showError('No se pudo verificar la sesión.'));
 });
 
 // Renderizar la vista según el rol autenticado

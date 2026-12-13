@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 
+router.use(require('../validacion').filtros);
+
 function formatDateISO(val) {
     if (!val) return '';
     if (val instanceof Date) {

@@ -1,3 +1,23 @@
+async function solicitar(url, opciones) {
+    const res = await fetch(url, opciones);
+    if (res.status === 401 && url !== '/api/auth/login') window.location.reload();
+    return res;
+}
+
+// Los vencimientos se pueden planificar hasta 2035. Los pagos y reportes son históricos.
+function configurarPeriodo(anio, mes, historico) {
+    const hoy = horaLima();
+    const limite = Number(hoy.slice(0,4));
+    const previo = anio.value;
+    anio.querySelectorAll('option:not([value="todos"])').forEach(o => o.remove());
+    for (let y = 2020; y <= (historico ? limite : 2035); y++) anio.add(new Option(y,y));
+    anio.value = previo === 'todos' ? previo : String(Math.min(Number(previo), historico ? limite : 2035));
+    for (const opcion of mes.options) {
+        opcion.disabled = historico && Number(anio.value) === limite && Number(opcion.value) > Number(hoy.slice(5,7));
+    }
+    if (mes.selectedOptions[0]?.disabled) mes.value = String(Number(hoy.slice(5,7)));
+}
+
 // api.js - Cliente HTTP para consumir los endpoints REST de Castillo Robles
 
 // Función global utilitaria para formatear fechas a formato peruano DD-MM-AA
@@ -13,7 +33,7 @@ window.formatFechaDDMMAA = formatFechaDDMMAA;
 const API = {
     // 1. Autenticación
     login: async (username, password) => {
-        const res = await fetch('/api/auth/login', {
+        const res = await solicitar('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username, password })
@@ -24,7 +44,7 @@ const API = {
     // 2. Estado de la API y DB
     getStatus: async () => {
         try {
-            const res = await fetch('/api/status');
+            const res = await solicitar('/api/status');
             return await res.json();
         } catch (e) {
             return { ok: false, motor_db: 'Desconectado' };
@@ -41,12 +61,12 @@ const API = {
         if (filtros.q && filtros.q.trim() !== '') queryParams.append('q', filtros.q.trim());
 
         const url = `/api/obligaciones?${queryParams.toString()}`;
-        const res = await fetch(url);
+        const res = await solicitar(url);
         return await res.json();
     },
 
     crearObligacion: async (datos) => {
-        const res = await fetch('/api/obligaciones', {
+        const res = await solicitar('/api/obligaciones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(datos)
@@ -55,7 +75,7 @@ const API = {
     },
 
     pagarObligacion: async (id, formData) => {
-        const res = await fetch(`/api/obligaciones/${id}/pagar`, {
+        const res = await solicitar(`/api/obligaciones/${id}/pagar`, {
             method: 'POST',
             body: formData // multipart/form-data con archivo de voucher
         });
@@ -63,7 +83,7 @@ const API = {
     },
 
     anularObligacion: async (id, motivo) => {
-        const res = await fetch(`/api/obligaciones/${id}/anular`, {
+        const res = await solicitar(`/api/obligaciones/${id}/anular`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ motivo })
@@ -71,15 +91,8 @@ const API = {
         return await res.json();
     },
 
-    eliminarObligacion: async (id) => {
-        const res = await fetch(`/api/obligaciones/${id}`, {
-            method: 'DELETE'
-        });
-        return await res.json();
-    },
-
     editarObligacion: async (id, datos) => {
-        const res = await fetch(`/api/obligaciones/${id}`, {
+        const res = await solicitar(`/api/obligaciones/${id}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(datos)
@@ -94,7 +107,7 @@ const API = {
         if (anio) queryParams.append('anio', anio);
 
         const url = `/api/dashboard/kpis?${queryParams.toString()}`;
-        const res = await fetch(url);
+        const res = await solicitar(url);
         return await res.json();
     },
 

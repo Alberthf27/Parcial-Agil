@@ -63,8 +63,8 @@ async function runTestSuite() {
     await page.fill('#crear-beneficiario', 'Proveedor Test');
     await page.fill('#crear-ruc', '20100047218');
     await page.fill('#crear-monto', '500');
-    await page.fill('#crear-emision', '2026-10-25');
-    await page.fill('#crear-vencimiento', '2026-10-10'); // Anterior a emisión
+    await page.fill('#crear-emision', '2024-10-25');
+    await page.fill('#crear-vencimiento', '2024-10-10'); // Anterior a emisión
 
     await page.click('#form-crear-obligacion button[type="submit"]');
     await page.waitForTimeout(500);
@@ -87,11 +87,11 @@ async function runTestSuite() {
     await page.selectOption('#crear-categoria', 'servicio');
     await page.selectOption('#crear-tipo-comprobante', 'Factura Electrónica');
     await page.fill('#crear-beneficiario', `Claro Telecomunicaciones ${uniqueId}`);
-    await page.fill('#crear-ruc', '20467534026');
+    await page.fill('#crear-ruc', '20' + Date.now().toString().slice(-9));
     await page.fill('#crear-descripcion', `Servicio de Enlace Troncal #${uniqueId}`);
     await page.fill('#crear-monto', '780.00');
 
-    const hoyStr = new Date().toISOString().split('T')[0];
+    const hoyStr = require('../src/validacion').ahoraPeru().slice(0,10);
     await page.fill('#crear-emision', hoyStr);
     await page.fill('#crear-vencimiento', hoyStr);
 
@@ -111,6 +111,8 @@ async function runTestSuite() {
 
   // TEST 5: Buscador en tiempo real
   await test('Filtros: Buscador en tiempo real por texto', async () => {
+    await page.selectOption('#filtro-mes-asistente', 'todos');
+    await page.selectOption('#filtro-anio-asistente', 'todos');
     await page.fill('#buscador-asistente', 'Luz del Sur');
     await page.waitForTimeout(900);
 

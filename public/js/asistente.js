@@ -1,3 +1,7 @@
+function horaLima() {
+    return new Date(Date.now() - 5 * 3600000).toISOString();
+}
+
 // asistente.js - Módulo de Gestión Operativa del Asistente
 
 function validarDocIdentidad(doc) {
@@ -6,8 +10,8 @@ function validarDocIdentidad(doc) {
     if (!/^\d+$/.test(limpio)) return { valido: false, mensaje: 'El RUC o DNI debe contener únicamente dígitos numéricos.' };
     if (limpio.length === 8) return { valido: true, tipo: 'DNI' };
     if (limpio.length === 11) {
-        if (!/^(10|20)\d{9}$/.test(limpio)) {
-            return { valido: false, mensaje: 'RUC inválido. Los RUC de personas o empresas en Perú deben iniciar con 10 o 20.' };
+        if (!/^(10|15|17|20)\d{9}$/.test(limpio)) {
+            return { valido: false, mensaje: 'RUC inválido. Los RUC de personas o empresas en Perú deben iniciar con 10, 15, 17 o 20.' };
         }
         return { valido: true, tipo: 'RUC' };
     }
@@ -26,9 +30,10 @@ window.AsistenteModule = {
     ITEMS_POR_PAGINA: 15,
 
     init: async () => {
-        const hoy = new Date();
+        const hoy = new Date(horaLima().slice(0,10) + "T12:00:00");
         const selMes = document.getElementById('filtro-mes-asistente');
         const selAnio = document.getElementById('filtro-anio-asistente');
+        configurarPeriodo(selAnio, selMes, false);
         if (selMes) selMes.value = (hoy.getMonth() + 1).toString();
         if (selAnio) selAnio.value = hoy.getFullYear().toString();
 
@@ -46,7 +51,18 @@ window.AsistenteModule = {
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
         const buscador = document.getElementById('buscador-asistente');
-        // Sanitización en tiempo real de RUC/DNI (solo dígitos)
+        // Evitar que el navegador convierta un dato pegado en otro número válido.
+        for (const id of ['crear-ruc','editar-ruc','pagar-nro-operacion']) {
+            const campo = document.getElementById(id);
+            campo.addEventListener('paste', e => {
+                const valor = e.clipboardData.getData('text');
+                if (!/^\d+$/.test(valor) || campo.value.length + valor.length -
+                    (campo.selectionEnd - campo.selectionStart) > campo.maxLength) {
+                    e.preventDefault();
+                    window.Toast.warning('Revisa el número. Pega solo dígitos y respeta la longitud del campo.');
+                }
+            });
+        }
         const inputCrearRuc = document.getElementById('crear-ruc');
         const inputEditarRuc = document.getElementById('editar-ruc');
         const soloDigitosRuc = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11); };
@@ -65,6 +81,12 @@ window.AsistenteModule = {
         if (inputEditarMonto) inputEditarMonto.addEventListener('keydown', blockInvalidAmountKeys);
 
         // Sanitización de N° Operación (solo dígitos)
+        for (const id of ['crear-monto','editar-monto','crear-interes','crear-num-cuotas']) {
+            const input = document.getElementById(id);
+            input.addEventListener('input', () => {
+                input.setCustomValidity(/[eE+\-]/.test(input.value) ? 'Usa números sin signos ni exponentes.' : '');
+            });
+        }
         const inputNroOp = document.getElementById('pagar-nro-operacion');
         if (inputNroOp) {
             inputNroOp.addEventListener('input', (e) => {
@@ -74,6 +96,7 @@ window.AsistenteModule = {
 
 
         const resetYcargar = () => {
+            configurarPeriodo(filtroAnio, filtroMes, filtroEst.value === 'pagado');
             AsistenteModule.paginaActual = 1;
             AsistenteModule.cargarObligaciones();
         };
@@ -165,7 +188,7 @@ window.AsistenteModule = {
             const tasa = parseFloat(inputInteres.value) || 0;
             const cuotas = parseInt(inputNumCuotas.value, 10) || 1;
 
-            const interesCalculado = +(monto * (tasa / 100)).toFixed(2);
+            const interesCalculado = Math.round(Math.round(monto * 100) * tasa / 100) / 100;
             const totalDeuda = +(monto + interesCalculado).toFixed(2);
             const cuotaMes = cuotas > 0 ? +(totalDeuda / cuotas).toFixed(2) : totalDeuda;
 
@@ -209,7 +232,7 @@ window.AsistenteModule = {
             const fEmis = inputEmision.value;
             const fVenc = inputVencimiento.value;
             const cat = selectCatCrear.value;
-            const hoyISO = new Date().toISOString().split('T')[0];
+            const hoyISO = horaLima().slice(0,10);
 
             if (cat === 'prestamo' && fEmis && fEmis < hoyISO) {
                 mostrarAvisoCrear('La fecha del préstamo no puede ser anterior a la fecha actual.', 'error');
@@ -235,9 +258,11 @@ window.AsistenteModule = {
         }
 
         if (btnOpenCrear) {
+            btnOpenCrear.classList.toggle('hidden', AUTH.isGerente());
             btnOpenCrear.onclick = () => {
                 formCrear.reset();
-                const hoyStr = new Date().toISOString().split('T')[0];
+                const hoyStr = horaLima().slice(0,10);
+                inputEmision.max = hoyStr;
                 document.getElementById('crear-emision').value = hoyStr;
                 document.getElementById('crear-vencimiento').value = hoyStr;
                 document.getElementById('crear-vencimiento').disabled = false;
@@ -289,7 +314,7 @@ window.AsistenteModule = {
                 const descripcion = document.getElementById('crear-descripcion').value.trim();
                 const beneficiario = document.getElementById('crear-beneficiario').value.trim();
                 const ruc_beneficiario = document.getElementById('crear-ruc').value.trim();
-                const monto = parseFloat(document.getElementById('crear-monto').value);
+                const monto = document.getElementById('crear-monto').value;
                 const fecha_emision = document.getElementById('crear-emision').value;
                 let fecha_vencimiento = document.getElementById('crear-vencimiento').value;
 
@@ -299,7 +324,7 @@ window.AsistenteModule = {
                     return;
                 }
 
-                if (!validarAnioCoherente(fecha_emision) || !validarAnioCoherente(fecha_vencimiento)) {
+                if (!validarAnioCoherente(fecha_emision) || (!inputVencimiento.disabled && !validarAnioCoherente(fecha_vencimiento))) {
                     mostrarAvisoCrear('Las fechas deben tener un año válido de 4 dígitos entre 2020 y 2035.', 'error');
                     return;
                 }
@@ -320,14 +345,13 @@ window.AsistenteModule = {
                         descripcion,
                         beneficiario,
                         ruc_beneficiario,
-                        ruc_beneficiario,
                         monto,
                         fecha_emision,
                         fecha_vencimiento,
                         cuota_info,
                         generar_cuotas: esAutoCuotas,
                         num_cuotas,
-                        tasa_interes
+                        tasa_interes: categoria === 'prestamo' ? tasa_interes : 0
                     });
 
                     if (res.ok) {
@@ -357,6 +381,14 @@ window.AsistenteModule = {
         if (inputArchivo) {
             inputArchivo.onchange = (e) => {
                 const file = e.target.files[0];
+                checkDeclaracion.checked = false;
+                previewPlaceholder.classList.remove('hidden');
+                previewContainer.classList.add('hidden');
+                if (file && (!file.size || file.size > 10*1024*1024 || !/\.(jpe?g|png|webp|pdf)$/i.test(file.name))) {
+                    inputArchivo.value = '';
+                    window.Toast.warning('Usa JPG, PNG, WEBP o PDF no vacío de hasta 10 MB.');
+                    return;
+                }
                 if (file) {
                     previewPlaceholder.classList.add('hidden');
                     previewContainer.classList.remove('hidden');
@@ -398,8 +430,8 @@ window.AsistenteModule = {
                     return;
                 }
 
-                if (!nro_operacion) {
-                    window.Toast.warning('Debe ingresar el código de operación bancaria.');
+                if (!Number(nro_operacion)) {
+                    window.Toast.warning('El número de operación no puede contener solo ceros.');
                     return;
                 }
 
@@ -413,6 +445,7 @@ window.AsistenteModule = {
                 formData.append('hora_pago', hora_pago);
                 formData.append('nro_operacion', nro_operacion);
                 formData.append('metodo_pago', metodo_pago);
+                formData.append('declaracion', String(checkDeclaracion.checked));
                 formData.append('comprobante', file);
 
                 btnSubmitPago.disabled = true;
@@ -465,7 +498,7 @@ window.AsistenteModule = {
                 const descripcion = document.getElementById('editar-descripcion').value.trim();
                 const beneficiario = document.getElementById('editar-beneficiario').value.trim();
                 const ruc_beneficiario = document.getElementById('editar-ruc').value.trim();
-                const monto = parseFloat(document.getElementById('editar-monto').value);
+                const monto = document.getElementById('editar-monto').value;
                 const fecha_emision = document.getElementById('editar-emision').value;
                 const fecha_vencimiento = document.getElementById('editar-vencimiento').value;
                 const cuota_info = categoria === 'prestamo' ? document.getElementById('editar-cuota').value.trim() : null;
@@ -558,11 +591,10 @@ window.AsistenteModule = {
                 q
             });
 
-            if (res.ok) {
-                AsistenteModule.obligaciones = res.obligaciones || [];
-                AsistenteModule.renderTabla();
-                AsistenteModule.actualizarContadores();
-            }
+            if (!res.ok) return window.Toast.error(res.mensaje);
+            AsistenteModule.obligaciones = res.obligaciones || [];
+            AsistenteModule.renderTabla();
+            AsistenteModule.actualizarContadores();
         } catch (error) {
             console.error('Error cargando obligaciones:', error);
             window.Toast.error('No se pudo sincronizar el listado con el servidor.');
@@ -682,7 +714,7 @@ window.AsistenteModule = {
                             class="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-subtle" title="Editar obligación">
                             <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                         </button>
-                        <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.eliminarObligacion(${item.id})"
+                        <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.abrirModalAnular(${item.id})"
                             class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-subtle" title="Anular obligación">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
@@ -690,6 +722,7 @@ window.AsistenteModule = {
                 `;
             }
 
+            if (AUTH.isGerente() && item.estado === 'pendiente') actionHtml = 'Solo lectura';
             tr.innerHTML = `
                 <td>${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 max-w-sm truncate text-[14.5px]" title="${item.descripcion}">
@@ -737,32 +770,6 @@ window.AsistenteModule = {
 
         document.getElementById('modal-editar-obligacion').classList.remove('hidden');
         if (window.lucide) window.lucide.createIcons();
-    },
-
-    eliminarObligacion: async (id) => {
-        const item = AsistenteModule.obligaciones.find(o => o.id === id);
-        if (!item) return;
-
-        window.mostrarConfirmacion({
-            titulo: 'Anular Obligación Pendiente',
-            subtitulo: `¿Deseas anular "${item.descripcion}"?`,
-            mensaje: `Esta acción retirará el compromiso de pago de S/ ${item.monto.toFixed(2)} (${item.beneficiario}) del sistema de Castillo Robles.`,
-            textoBoton: 'Sí, Anular Obligación',
-            esPeligroso: true,
-            onConfirm: async () => {
-                try {
-                    const res = await API.eliminarObligacion(id);
-                    if (res.ok) {
-                        window.Toast.success('Obligación anulada y retirada correctamente.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        window.Toast.error(res.mensaje || 'No se pudo retirar la obligación.');
-                    }
-                } catch (e) {
-                    window.Toast.error('Error de conexión con el servidor.');
-                }
-            }
-        });
     },
 
     abrirDetalle: (id) => {
@@ -834,14 +841,14 @@ window.AsistenteModule = {
         const item = AsistenteModule.obligaciones.find(o => o.id === id);
         if (!item) return;
 
-        const ahora = new Date();
+        const ahora = horaLima();
         document.getElementById('pagar-id').value = item.id;
         document.getElementById('pagar-desc-resumen').textContent = item.descripcion;
         document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         document.getElementById('pagar-monto-resumen').textContent = `S/ ${item.monto.toFixed(2)}`;
-        document.getElementById('pagar-fecha').value = ahora.toISOString().split('T')[0];
+        document.getElementById('pagar-fecha').value = ahora.slice(0,10);
         const inputHoraPagar = document.getElementById('pagar-hora');
-        if (inputHoraPagar) inputHoraPagar.value = ahora.toTimeString().slice(0, 5);
+        if (inputHoraPagar) inputHoraPagar.value = ahora.slice(11,16);
         document.getElementById('pagar-nro-operacion').value = '';
 
         const selMetodo = document.getElementById('pagar-metodo');

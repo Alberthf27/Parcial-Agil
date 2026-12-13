@@ -8,13 +8,13 @@ let pool = null;
 let usePostgres = false;
 
 // Ruta de persistencia local (sin DATABASE_URL)
-const localDbPath = path.join(__dirname, '..', 'data', 'local_db.json');
+const localDbPath = process.env.LOCAL_DB_PATH || path.join(__dirname, '..', 'data', 'local_db.json');
 
 // Utilidad para fechas relativas
 function addDays(days) {
     const d = new Date();
     d.setDate(d.getDate() + days);
-    return d.toISOString().split('T')[0];
+    return new Date(d.getTime() - 5 * 3600000).toISOString().slice(0,10);
 }
 
 // Inicializar la conexión a la base de datos (PostgreSQL Neon o Fallback Local)
@@ -181,7 +181,7 @@ function readLocalDb() {
         return JSON.parse(raw);
     } catch (e) {
         console.error('Error leyendo base local:', e);
-        return { usuarios: [], obligaciones: [] };
+        throw e;
     }
 }
 
@@ -189,7 +189,7 @@ function writeLocalDb(data) {
     try {
         fs.writeFileSync(localDbPath, JSON.stringify(data, null, 2), 'utf8');
     } catch (e) {
-        console.error('Error escribiendo base local:', e);
+        throw e;
     }
 }
 
@@ -243,144 +243,83 @@ function executeLocalQuery(sqlText, params = []) {
         return { rows: valid ? [user] : [] };
     }
 
-    // 2. INSERT INTO obligaciones
-    if (text.startsWith('insert into obligaciones')) {
-        const newId = db.obligaciones.length > 0 ? Math.max(...db.obligaciones.map(o => o.id)) + 1 : 1;
-        
-        let newRecord;
-        if (params.length === 7) {
-            // Formato standard de cuotas/simple: [categoria, desc, bene, monto, fEmis, fVenc, cuota_info]
-            newRecord = {
-                id: newId,
-                categoria: params[0],
-                tipo_comprobante: 'Factura Electrónica',
-                descripcion: params[1],
-                beneficiario: params[2],
-                ruc_beneficiario: null,
-                monto: parseFloat(params[3]),
-                fecha_emision: params[4],
-                fecha_vencimiento: params[5],
-                cuota_info: params[6] || null,
-                estado: 'pendiente',
-                fecha_pago: null,
-                nro_operacion: null,
-                comprobante_url: null,
-                comprobante_tipo: null,
-                motivo_anulacion: null,
-                created_at: new Date().toISOString()
-            };
-        } else {
-            // Formato extendido con RUC y comprobante
-            newRecord = {
-                id: newId,
-                categoria: params[0],
-                tipo_comprobante: params[1] || 'Factura Electrónica',
-                descripcion: params[2],
-                beneficiario: params[3],
-                ruc_beneficiario: params[4] || null,
-                monto: parseFloat(params[5]),
-                fecha_emision: params[6],
-                fecha_vencimiento: params[7],
-                cuota_info: params[8] || null,
-                estado: 'pendiente',
-                fecha_pago: null,
-                nro_operacion: null,
-                comprobante_url: null,
-                comprobante_tipo: null,
-                motivo_anulacion: null,
-                created_at: new Date().toISOString()
-            };
-        }
-
-        db.obligaciones.push(newRecord);
-        writeLocalDb(db);
-        return { rows: [newRecord] };
-    }
-
-    // 3. UPDATE obligaciones pagar
-    if (text.startsWith('update obligaciones') && text.includes("set estado = 'pagado'")) {
-        // params: [fecha_pago, hora_pago, nro_operacion, comprobante_url, comprobante_tipo, metodo_pago, id]
-        const id = parseInt(params[params.length - 1], 10);
-        const item = db.obligaciones.find(o => o.id === id);
-        if (item) {
-            item.estado = 'pagado';
-            item.fecha_pago = params[0];
-            item.hora_pago = params[1];
-            item.nro_operacion = params[2];
-            item.comprobante_url = params[3];
-            item.comprobante_tipo = params[4];
-            item.metodo_pago = params.length > 6 ? params[5] : 'Transferencia Bancaria';
-            item.updated_at = new Date().toISOString();
-            writeLocalDb(db);
-            return { rows: [item] };
-        }
-        return { rows: [] };
-    }
-
-    // 3.1 UPDATE obligaciones editar
-    if (text.startsWith('update obligaciones') && text.includes('set categoria =')) {
-        // params: [categoria, descripcion, beneficiario, ruc_beneficiario, monto, fecha_emision, fecha_vencimiento, cuota_info, id]
-        const id = parseInt(params[8], 10);
-        const item = db.obligaciones.find(o => o.id === id);
-        if (item) {
-            item.categoria = params[0];
-            item.descripcion = params[1];
-            item.beneficiario = params[2];
-            item.ruc_beneficiario = params[3];
-            item.monto = parseFloat(params[4]);
-            item.fecha_emision = params[5];
-            item.fecha_vencimiento = params[6];
-            item.cuota_info = params[7] || null;
-            item.updated_at = new Date().toISOString();
-            writeLocalDb(db);
-            return { rows: [item] };
-        }
-        return { rows: [] };
-    }
-
-    // 4. UPDATE obligaciones anular
-    if (text.startsWith('update obligaciones') && text.includes("set estado = 'anulado'")) {
-        // params: [motivo_anulacion, id]
-        const id = parseInt(params[1], 10);
-        const item = db.obligaciones.find(o => o.id === id);
-        if (item) {
-            item.estado = 'anulado';
-            item.motivo_anulacion = params[0];
-            item.updated_at = new Date().toISOString();
-            writeLocalDb(db);
-            return { rows: [item] };
-        }
-        return { rows: [] };
-    }
-
-    // 5. SELECT obligaciones (general o por id)
     if (text.includes('from obligaciones')) {
-        if (text.includes('where id =')) {
-            const id = parseInt(params[0], 10);
-            const found = db.obligaciones.find(o => o.id === id);
-            return { rows: found ? [found] : [] };
-        }
-        let items = [...db.obligaciones];
-        return { rows: items };
+        return {rows: text.includes('where id =') ?
+            db.obligaciones.filter(o => o.id === Number(params[0])) : db.obligaciones};
     }
-
-    // 6. DELETE obligaciones
-    if (text.startsWith('delete from obligaciones')) {
-        const id = parseInt(params[0], 10);
-        const index = db.obligaciones.findIndex(o => o.id === id);
-        if (index !== -1) {
-            const deleted = db.obligaciones.splice(index, 1);
-            writeLocalDb(db);
-            return { rows: deleted };
-        }
-        return { rows: [] };
-    }
-
-    return { rows: [] };
+    throw new Error('Consulta local no admitida');
 }
 
-module.exports = {
-    initDatabase,
-    query,
-    isPostgres: () => usePostgres
-};
+function conflicto(constraint) {
+    throw Object.assign(new Error('Registro duplicado'), {code:'23505', constraint});
+}
+
+function verificarDuplicado(items, fila) {
+    if (items.some(o => o.id !== fila.id && o.estado !== 'anulado' &&
+        o.ruc_beneficiario === fila.ruc_beneficiario && Number(o.monto) === fila.monto &&
+        o.fecha_vencimiento === fila.fecha_vencimiento)) conflicto('compromiso_unico');
+}
+
+async function crear(filas, usuario) {
+    if (usePostgres) {
+        const result = await query(`INSERT INTO obligaciones
+            (categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
+             fecha_emision,fecha_vencimiento,cuota_info,creado_por)
+            SELECT categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
+                   fecha_emision,fecha_vencimiento,cuota_info,$2
+            FROM json_populate_recordset(NULL::obligaciones, $1::json) RETURNING *`,
+            [JSON.stringify(filas), usuario]);
+        return result.rows;
+    }
+    const db = readLocalDb();
+    let id = Math.max(0,...db.obligaciones.map(o => o.id));
+    const nuevas = filas.map(fila => {
+        verificarDuplicado(db.obligaciones, fila);
+        const registro = {...fila, id:++id, estado:'pendiente', creado_por:usuario, created_at:new Date().toISOString()};
+        db.obligaciones.push(registro);
+        return registro;
+    });
+    writeLocalDb(db);
+    return nuevas;
+}
+
+// La condición se comprueba al escribir, incluso si otra sesión ya leyó el mismo registro.
+async function actualizar(id, cambios, archivo) {
+    if (usePostgres) {
+        // Solo se reciben claves construidas por el controlador.
+        const campos = Object.keys(cambios).map((clave,i) => clave+' = $'+(i+2));
+        const params = [id, ...Object.values(cambios)];
+        let sql = `UPDATE obligaciones SET ${campos.join(', ')}, updated_at=CURRENT_TIMESTAMP
+                   WHERE id=$1 AND estado='pendiente' RETURNING *`;
+        if (archivo) {
+            const h = params.push(archivo.huella);
+            const b = params.push(archivo.base64);
+            sql = `WITH pago AS (${sql}), adjunto AS (
+                INSERT INTO comprobantes (obligacion_id,huella,contenido)
+                SELECT id,$${h},decode($${b},'base64') FROM pago
+            ) SELECT * FROM pago`;
+        }
+        return (await query(sql,params)).rows[0];
+    }
+    const db = readLocalDb();
+    const item = db.obligaciones.find(o => o.id === id && o.estado === 'pendiente');
+    if (!item) return;
+    if (archivo) {
+        if (db.obligaciones.some(o => o.estado === 'pagado' &&
+            Number(o.nro_operacion) === Number(cambios.nro_operacion))) conflicto('pago_operacion_unica');
+        db.comprobantes ??= {};
+        if (Object.values(db.comprobantes).some(c => c.huella === archivo.huella)) conflicto('comprobantes_huella_key');
+        db.comprobantes[id] = archivo;
+    } else if (!cambios.estado) verificarDuplicado(db.obligaciones, {...item,...cambios});
+    Object.assign(item, cambios, {updated_at:new Date().toISOString()});
+    writeLocalDb(db);
+    return item;
+}
+
+async function comprobante(id) {
+    if (usePostgres) return (await query(`SELECT encode(c.contenido,'base64') AS base64, o.comprobante_tipo AS tipo
+        FROM comprobantes c JOIN obligaciones o ON o.id=c.obligacion_id WHERE o.id=$1`,[id])).rows[0];
+    return readLocalDb().comprobantes?.[id];
+}
+
+module.exports = {cerrar: () => pool?.end?.(), initDatabase, query, crear, actualizar, comprobante, isPostgres: () => usePostgres};

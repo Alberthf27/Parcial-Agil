@@ -11,7 +11,7 @@ El sistema resuelve el principal dolor financiero de las organizaciones operativ
 - **Perfil Asistente (Operativo):**
   - Registro de obligaciones con validación fiscal de RUC y Tipo de Comprobante.
   - Semáforo de urgencia en tiempo real (Mora Activa, Vencimiento Inminente $\le 3$ días, Plazo Regular y Liquidado).
-  - Certificación y pago al 100% adjuntando comprobante bancario (JPG, PNG, PDF, SVG) y código de operación.
+  - Certificación y pago al 100% adjuntando comprobante bancario (JPG, PNG, WEBP, PDF) y código de operación.
   - Anulación formal de registros por error de digitación.
   - Búsqueda y filtrado instantáneo por texto libre (concepto, proveedor, RUC).
 - **Perfil Gerente (Supervisión Ejecutiva):**
@@ -54,7 +54,7 @@ Paarcial_Agile/
 ├── tests/                     # Suite de Pruebas Automatizadas
 │   └── e2e.test.js            # Pruebas End-to-End con Playwright
 │
-├── uploads/                   # Repositorio de evidencias y vouchers digitales
+├── uploads/                   # Comprobantes históricos y de demostración
 │
 ├── public/                    # Frontend Modular (Vanilla JS, Tailwind CSS, Lucide Icons)
 │   ├── index.html             # Interfaz SPA corporativa (Light Mode)
@@ -133,3 +133,12 @@ Valida:
 - Buscador reactivo en tiempo real.
 - Cálculo de los 4 KPIs del Dashboard Ejecutivo.
 - Apertura y auditoría del visor de comprobantes.
+
+### Validaciones de pagos
+
+Con Node.js 20 o superior, ejecuta `npm ci` y `npm run dev`. Al iniciar, PostgreSQL crea la tabla `comprobantes` y los índices únicos. Si hay duplicados históricos, revisa los registros antes de migrar. La transacción se revierte sin eliminar datos. Los adjuntos anteriores en `uploads/` no adquieren huellas retroactivamente.
+
+- El asistente puede registrar, editar, pagar o anular obligaciones pendientes. El gerente consulta y exporta. Las sesiones duran hasta ocho horas y terminan al reiniciar el servidor de desarrollo.
+- Un número de operación solo puede liquidar una obligación. Se ignoran ceros iniciales al comparar. Los comprobantes nuevos se guardan en la base junto con una huella SHA-256 de los píxeles decodificados o los bytes del PDF. No hay verificación bancaria ni reconocimiento de texto.
+- Para revisar vencimientos futuros usa los filtros de obligaciones programadas. Los reportes y filtros de pagos se limitan al periodo actual o anterior, hora de Lima.
+- `npm run test:validaciones` crea una base JSON temporal. Para probar PostgreSQL, configura `TEST_PG_URL` con una base local vacía de nombre `cf_test_123` o equivalente con sufijo numérico. Quedarán datos de prueba en esa base. La suite de navegador `npm test` también crea registros, usa un servidor de pruebas.
