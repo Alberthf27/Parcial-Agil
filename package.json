@@ -12,7 +12,9 @@
     "predev": "npm run css",
     "test:validaciones": "node --test tests/validaciones.test.js",
     "demo:deudas": "npm run css && node scripts/demo-deudas.js",
-    "test:demo": "npm run css && node --test tests/demo-deudas.test.js"
+    "test:demo": "npm run css && node --test tests/demo-deudas.test.js",
+    "sandbox:mp": "npm run css && node scripts/mp-sandbox.js",
+    "test:mp": "npm run css && node --test tests/mercadopago.test.js"
   },
   "keywords": [
     "cashflow",

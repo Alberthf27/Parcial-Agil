@@ -9,12 +9,13 @@ const authRoutes = require('./routes/auth');
 const obligacionesRoutes = require('./routes/obligaciones');
 const dashboardRoutes = require('./routes/dashboard');
 
+const mercadoPago = require('./routes/mercadopago');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
 // Middlewares
 app.use(session({
-    name:process.env.PAGOS_DEMO === 'true' ? 'cashflow.demo' : 'connect.sid',
+    name:mercadoPago.habilitado() ? 'cashflow.mp' : process.env.PAGOS_DEMO === 'true' ? 'cashflow.demo' : 'connect.sid',
     secret: process.env.SESSION_SECRET || require('node:crypto').randomBytes(32).toString('hex'),
     resave:false, saveUninitialized:false,
     cookie:{httpOnly:true, sameSite:'lax', maxAge:8*3600000, secure:'auto'}
@@ -43,6 +44,7 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 
 // Montar Rutas de API
 app.use('/api/auth', authRoutes);
+app.use('/api/mp', autenticado, mercadoPago.router);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>
     req.method === 'GET' ? next() : permitir('asistente')(req,res,next), obligacionesRoutes);
@@ -74,9 +76,10 @@ async function startServer() {
     try {
         console.log('Inicializando Sistema Castillo Robles...');
         await db.initDatabase();
-        require('./avisos').iniciar();
+        if (mercadoPago.habilitado()) mercadoPago.iniciar();
+        else require('./avisos').iniciar();
 
-        app.listen(PORT, () => {
+        app.listen(PORT, mercadoPago.habilitado() ? '127.0.0.1' : undefined, () => {
             console.log(`=======================================================`);
             console.log(`Castillo Robles escuchando en: http://localhost:${PORT}`);
             console.log(`Base de Datos:    ${db.isPostgres() ? 'PostgreSQL' : 'Local Fallback'}`);

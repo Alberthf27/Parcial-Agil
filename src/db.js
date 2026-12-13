@@ -319,6 +319,7 @@ async function actualizar(id, cambios, archivo, revision) {
     const db = readLocalDb();
     const item = db.obligaciones.find(o => o.id === id && o.estado === 'pendiente');
     if (!item || (revision !== undefined && revision !== (item.revision ?? 0))) return;
+    if (item.mpIntento && !Object.hasOwn(cambios,'mpIntento')) return;
     if (archivo) {
         if (db.obligaciones.some(o => o.estado === 'pagado' &&
             String(o.nro_operacion).replace(/^0+/, '') === String(cambios.nro_operacion).replace(/^0+/, ''))) conflicto('pago_operacion_unica');

@@ -30,8 +30,9 @@ function enrichObligacionWithSemaforo(rawItem) {
     const fEmisStr = formatDateISO(rawItem.fecha_emision);
     const fPagoStr = formatDateISO(rawItem.fecha_pago);
 
+    const {mpIntento,...visible} = rawItem;
     const item = {
-        ...rawItem,
+        ...visible, pagoMpEnCurso:Boolean(mpIntento),
         detalles:rawItem.detalles ?? [], revision:rawItem.revision ?? 0,
         fecha_vencimiento: fVencStr,
         fecha_emision: fEmisStr,
@@ -224,6 +225,7 @@ async function pendiente(req) {
     const row = (await db.query('SELECT * FROM obligaciones WHERE id = $1',[Number(req.params.id)])).rows[0];
     exigir(row, 'Obligación no encontrada.', 404);
     exigir(row.estado === 'pendiente', 'Solo puedes modificar obligaciones pendientes.', 409);
+    exigir(!row.mpIntento,'Verifica el pago en curso en Mercado Pago antes de modificar la deuda.',409);
     req.revision = row.revision ?? 0;
     if (req.body.revision !== undefined) {
         exigir(String(req.body.revision) === String(req.revision), 'La deuda cambió. Actualiza la lista y revisa los datos.',409);

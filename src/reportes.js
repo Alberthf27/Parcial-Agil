@@ -72,7 +72,7 @@ async function mensual(mes) {
         '    ' + d.descripcion + '   ·   ' + d.cantidad + ' x ' + soles(Math.round(d.precio*100)) +
         '   =   ' + soles(Documento.subtotal(d.cantidad,d.precio)));
     const detalle = o => [o.beneficiario, Documento.etiqueta(o), o.descripcion, soles(suma([o]))].filter(Boolean).join('  |  ');
-    return generarPDF((process.env.PAGOS_DEMO === 'true' ? 'DEMO · ' : '') + 'Reporte mensual · ' + mes, [
+    return generarPDF((process.env.PAGOS_DEMO === 'true' || process.env.MP_SANDBOX === 'true' ? 'DEMO · ' : '') + 'Reporte mensual · ' + mes, [
         {titulo:'Vencimientos del periodo   '+soles(suma(vencen)),lineas:vencen.length ?
             vencen.flatMap(o=>[o.fecha_vencimiento+' · '+o.estado.toUpperCase()+'   '+detalle(o), ...desglose(o)]) : ['Sin vencimientos.']},
         {titulo:'Pagos registrados en el mes   '+soles(suma(pagos)),lineas:pagos.length ?

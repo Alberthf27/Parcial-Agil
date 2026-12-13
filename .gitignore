@@ -40,3 +40,5 @@ uploads/voucher-*
 .vapid.json
 data/deudas-demo.json
 *.json.prefs
+.env.mp.local
+data/mp-sandbox.json

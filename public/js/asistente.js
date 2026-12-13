@@ -797,6 +797,7 @@ window.AsistenteModule = {
                 `;
             }
 
+            if (item.pagoMpEnCurso) actionHtml = '';
             if (AUTH.isGerente() && item.estado === 'pendiente') actionHtml = 'Solo lectura';
             tr.innerHTML = `
                 <td>${semaforoHtml}</td>
@@ -814,6 +815,7 @@ window.AsistenteModule = {
                 <td class="text-center">${actionHtml}</td>
             `;
 
+            PagoMP.acciones(tr,item);
             tbody.appendChild(tr);
         });
 

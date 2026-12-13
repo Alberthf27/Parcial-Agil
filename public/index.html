@@ -103,6 +103,8 @@
                         </div>
                     </button>
                     <button id="ver-anual" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Evolución anual</button>
+                    <p id="mp-modo" hidden class="px-3 text-xs font-semibold text-cyan-300">Mercado Pago · Pruebas</p>
+                    <button id="mp-configurar" hidden class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Configurar Mercado Pago</button>
                     <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
                     <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
                     <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
@@ -1205,6 +1207,37 @@
             <div id="filas-detalle"></div>
         </section>
     </dialog>
+    <dialog id="mp-ajustes" class="panel-deudas mp-panel">
+        <form method="dialog"><button class="float-right">Cerrar</button></form>
+        <h2>Mercado Pago · Pruebas</h2>
+        <p id="mp-cuenta"></p>
+        <form id="mp-form">
+            <label>RUC del proveedor de prueba
+                <input id="mp-ruc" required inputmode="numeric" pattern="(10|15|17|20)[0-9]{9}" maxlength="11" placeholder="20502391044">
+            </label>
+            <p>La cuenta vendedora recibe el pago de prueba. Verifica el RUC antes de habilitar los medios.</p>
+            <label><input type="checkbox" value="tarjeta"> Tarjeta de prueba</label>
+            <label><input type="checkbox" value="billetera"> Billetera de Mercado Pago</label>
+            <p>El comprador completa el pago en Checkout Pro. CashFlow Guard no almacena datos de tarjetas.</p>
+            <button class="mp-primario">Guardar configuración</button>
+        </form>
+        <p id="mp-aviso" role="status"></p>
+    </dialog>
+    <dialog id="mp-orden" class="panel-deudas mp-panel">
+        <form method="dialog"><button class="float-right">Cerrar</button></form>
+        <h2>Pago a proveedor · Prueba</h2>
+        <p id="mp-empresa"></p>
+        <strong id="mp-total"></strong>
+        <div id="mp-eleccion">
+            <label>Medio autorizado <select id="mp-medio"></select></label>
+            <p>Al crear la orden se bloquearán la edición y el pago manual hasta verificar el resultado o el vencimiento.</p>
+            <button type="button" id="mp-crear" class="mp-primario">Crear orden de prueba</button>
+        </div>
+        <p id="mp-estado" role="status"></p>
+        <a id="mp-abrir" hidden target="_blank" rel="noopener noreferrer" class="mp-primario">Abrir Mercado Pago ↗</a>
+        <button id="mp-verificar" type="button" hidden>Verificar pago</button>
+        <a id="mp-voucher" hidden target="_blank" rel="noopener" class="mp-primario">Ver constancia PDF</a>
+    </dialog>
     <dialog id="config-demo" class="panel-deudas">
         <h2 class="font-bold">Medios simulados para proveedores</h2>
         <p class="text-sm text-slate-600">Habilita las opciones de prueba para el asistente. No se usan datos bancarios.</p>
@@ -1227,6 +1260,7 @@
     <script src="/js/auth.js"></script>
     <script src="/js/asistente.js"></script>
     <script src="/js/gerente.js"></script>
+    <script src="/js/mercadopago.js"></script>
     <script src="/js/deudas.js"></script>
     <script src="/js/app.js"></script>
 </body>
