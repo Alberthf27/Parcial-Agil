@@ -7,7 +7,7 @@ require('dotenv').config();
 let pool = null;
 let usePostgres = false;
 
-// Ruta de persistencia local (fallback confiable si no hay internet o DATABASE_URL)
+// Ruta de persistencia local (sin DATABASE_URL)
 const localDbPath = path.join(__dirname, '..', 'data', 'local_db.json');
 
 // Utilidad para fechas relativas
@@ -21,127 +21,57 @@ function addDays(days) {
 async function initDatabase() {
     const connectionString = process.env.DATABASE_URL;
 
-    if (connectionString && connectionString.trim() !== '') {
-        try {
-            console.log('🔄 Conectando a Neon PostgreSQL...');
-            pool = new Pool({
-                connectionString,
-                ssl: {
-                    rejectUnauthorized: false
-                }
-            });
+    if (!connectionString?.trim()) {
+        initLocalDb();
+        return;
+    }
 
-            // Verificar conexión
-            const client = await pool.connect();
-            const res = await client.query('SELECT NOW() as now');
-            client.release();
+    // No cambiar silenciosamente de almacenamiento cuando se configura PostgreSQL.
+    const schema = fs.readFileSync(path.join(__dirname, '../docs/DATABASE_SCHEMA.sql'), 'utf8');
+    const statements = [
+        [schema],
+        [`INSERT INTO usuarios (username, password_hash, nombre_completo, rol)
+          SELECT rol, crypt(clave, gen_salt('bf', 10)), nombre, rol
+          FROM (VALUES ('gerente', $1::text, 'Carlos Mendoza'),
+                       ('asistente', $2::text, 'Ana Morales')) AS demo(rol, clave, nombre)
+          WHERE NOT EXISTS (SELECT FROM usuarios)`, ['gerente123', 'asistente123']],
+        [`INSERT INTO obligaciones (categoria, tipo_comprobante, descripcion, beneficiario,
+             ruc_beneficiario, monto, fecha_emision, fecha_vencimiento, cuota_info, estado,
+             fecha_pago, nro_operacion, comprobante_url, comprobante_tipo, motivo_anulacion, creado_por)
+          SELECT categoria, tipo_comprobante, descripcion, beneficiario, ruc_beneficiario,
+             monto, fecha_emision, fecha_vencimiento, cuota_info, estado, fecha_pago,
+             nro_operacion, comprobante_url, comprobante_tipo, motivo_anulacion,
+             (SELECT id FROM usuarios WHERE username = 'asistente')
+          FROM json_populate_recordset(NULL::obligaciones, $1::json)
+          WHERE NOT EXISTS (SELECT FROM obligaciones)`, [JSON.stringify(getSampleObligaciones())]]
+    ];
 
-            usePostgres = true;
-            console.log('✅ Conexión establecida exitosamente con Neon PostgreSQL en:', res.rows[0].now);
+    if (process.env.DB_AUTO_MIGRATE === 'false') {
+        statements.splice(0, statements.length, [`SELECT id, password_hash FROM usuarios LIMIT 0`],
+            ['SELECT id FROM obligaciones LIMIT 0']);
+    }
 
-            // Migrar tablas si no existen
-            await createTablesPostgres();
-            await seedInitialDataPostgres();
-            return;
-        } catch (err) {
-            console.warn('⚠️ No se pudo conectar a Neon PostgreSQL (' + err.message + '). Activando fallback local persistente...');
-            usePostgres = false;
-        }
+    if (process.env.NEON_HTTP === 'true') {
+        if (process.env.NODE_USE_ENV_PROXY === '1') require('node:http').setGlobalProxyFromEnv?.();
+        const { neon } = require('@neondatabase/serverless');
+        const sql = neon(connectionString, { fullResults: true });
+        await sql.transaction(statements.map(([text, params]) => sql.query(text, params)));
+        pool = { query: (text, params) => sql.query(text, params) };
     } else {
-        console.log('ℹ️ DATABASE_URL no configurado aún en .env. Usando motor local persistente.');
-        console.log('👉 Para conectar a Neon: añade tu cadena DATABASE_URL=postgresql://... en el archivo .env');
-        usePostgres = false;
-    }
-
-    // Inicializar DB Local
-    initLocalDb();
-}
-
-// Migración DDL en Postgres
-async function createTablesPostgres() {
-    const ddl = `
-    CREATE TABLE IF NOT EXISTS usuarios (
-        id SERIAL PRIMARY KEY,
-        username VARCHAR(50) UNIQUE NOT NULL,
-        password VARCHAR(100) NOT NULL,
-        nombre_completo VARCHAR(100) NOT NULL,
-        rol VARCHAR(20) NOT NULL CHECK (rol IN ('gerente', 'asistente')),
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS obligaciones (
-        id SERIAL PRIMARY KEY,
-        categoria VARCHAR(30) NOT NULL,
-        tipo_comprobante VARCHAR(50) DEFAULT 'Factura Electrónica',
-        descripcion VARCHAR(255) NOT NULL,
-        beneficiario VARCHAR(150) NOT NULL,
-        ruc_beneficiario VARCHAR(20) DEFAULT NULL,
-        monto NUMERIC(12, 2) NOT NULL CHECK (monto > 0),
-        fecha_emision DATE NOT NULL,
-        fecha_vencimiento DATE NOT NULL,
-        cuota_info VARCHAR(50) DEFAULT NULL,
-        estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
-        fecha_pago DATE DEFAULT NULL,
-        nro_operacion VARCHAR(80) DEFAULT NULL,
-        metodo_pago VARCHAR(50) DEFAULT 'Transferencia Bancaria',
-        comprobante_url TEXT DEFAULT NULL,
-        comprobante_tipo VARCHAR(20) DEFAULT NULL,
-        motivo_anulacion TEXT DEFAULT NULL,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
-    `;
-    await pool.query(ddl);
-    await pool.query(`
-        ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS tipo_comprobante VARCHAR(50) DEFAULT 'Factura Electrónica';
-        ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS ruc_beneficiario VARCHAR(20) DEFAULT NULL;
-        ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR(50) DEFAULT 'Transferencia Bancaria';
-        ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS motivo_anulacion TEXT DEFAULT NULL;
-        ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS hora_pago VARCHAR(10) DEFAULT NULL;
-    `);
-    console.log('📋 Esquema de tablas verificado en Neon PostgreSQL.');
-}
-
-// Datos semilla en Postgres si está vacío
-async function seedInitialDataPostgres() {
-    const checkUsers = await pool.query('SELECT COUNT(*) FROM usuarios');
-    if (parseInt(checkUsers.rows[0].count, 10) === 0) {
-        await pool.query(`
-            INSERT INTO usuarios (username, password, nombre_completo, rol) VALUES
-            ('gerente', 'gerente123', 'Carlos Mendoza', 'gerente'),
-            ('asistente', 'asistente123', 'Ana Morales', 'asistente');
-        `);
-        console.log('👤 Usuarios sembrados en Neon PostgreSQL.');
-    }
-
-    const checkObligaciones = await pool.query('SELECT COUNT(*) FROM obligaciones');
-    if (parseInt(checkObligaciones.rows[0].count, 10) === 0) {
-        const seedItems = getSampleObligaciones();
-        for (const item of seedItems) {
-            await pool.query(`
-                INSERT INTO obligaciones 
-                (categoria, tipo_comprobante, descripcion, beneficiario, ruc_beneficiario, monto, fecha_emision, fecha_vencimiento, cuota_info, estado, fecha_pago, nro_operacion, comprobante_url, comprobante_tipo, motivo_anulacion)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-            `, [
-                item.categoria,
-                item.tipo_comprobante || 'Factura Electrónica',
-                item.descripcion,
-                item.beneficiario,
-                item.ruc_beneficiario || null,
-                item.monto,
-                item.fecha_emision,
-                item.fecha_vencimiento,
-                item.cuota_info,
-                item.estado,
-                item.fecha_pago,
-                item.nro_operacion,
-                item.comprobante_url,
-                item.comprobante_tipo,
-                item.motivo_anulacion || null
-            ]);
+        pool = new Pool({ connectionString });
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            for (const [text, params] of statements) await client.query(text, params);
+            await client.query('COMMIT');
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
         }
-        console.log('💼 Obligaciones iniciales sembradas en Neon PostgreSQL.');
     }
+    usePostgres = true;
 }
 
 function getSampleObligaciones() {
@@ -227,7 +157,7 @@ function getSampleObligaciones() {
             estado: 'pagado',
             fecha_pago: addDays(-6),
             nro_operacion: 'OP-7782193',
-            comprobante_url: '/img/voucher-sample.svg',
+            comprobante_url: '/uploads/sample_voucher_bcp.svg',
             comprobante_tipo: 'image/svg+xml',
             motivo_anulacion: null
         }
@@ -269,8 +199,8 @@ function initLocalDb() {
 
     if (!db.usuarios || db.usuarios.length === 0) {
         db.usuarios = [
-            { id: 1, username: 'gerente', password: 'gerente123', nombre_completo: 'Carlos Mendoza', rol: 'gerente' },
-            { id: 2, username: 'asistente', password: 'asistente123', nombre_completo: 'Ana Morales', rol: 'asistente' }
+            { id: 1, username: 'gerente', password_hash: 'gerente123', nombre_completo: 'Carlos Mendoza', rol: 'gerente' },
+            { id: 2, username: 'asistente', password_hash: 'asistente123', nombre_completo: 'Ana Morales', rol: 'asistente' }
         ];
         changed = true;
     }
@@ -309,7 +239,8 @@ function executeLocalQuery(sqlText, params = []) {
     if (text.includes('from usuarios') && text.includes('username =')) {
         const username = params[0];
         const user = db.usuarios.find(u => u.username.toLowerCase() === (username || '').toLowerCase());
-        return { rows: user ? [user] : [] };
+        const valid = user && (user.password_hash ?? user.password) === params[1];
+        return { rows: valid ? [user] : [] };
     }
 
     // 2. INSERT INTO obligaciones

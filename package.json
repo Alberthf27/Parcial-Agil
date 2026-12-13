@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node tests/e2e.test.js"
+    "test": "node tests/e2e.test.js",
+    "css": "tailwindcss --content \"./public/**/*.{html,js}\" -o public/dist/tailwind.css --minify",
+    "prestart": "npm run css",
+    "predev": "npm run css"
   },
   "keywords": [
     "cashflow",
@@ -20,12 +23,15 @@
   "author": "Equipo de Desarrollo",
   "license": "ISC",
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "lucide": "^1.91.0",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "tailwindcss": "^3.4.19"
   },
   "devDependencies": {
     "playwright": "^1.64.1"

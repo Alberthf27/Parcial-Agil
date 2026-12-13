@@ -18,8 +18,8 @@ router.post('/login', async (req, res) => {
         const cleanPass = password.trim();
 
         const result = await db.query(
-            'SELECT id, username, password_hash, nombre_completo, rol FROM usuarios WHERE username = $1',
-            [cleanUser]
+            'SELECT id, username, nombre_completo, rol FROM usuarios WHERE username = $1 AND password_hash = crypt($2, password_hash)',
+            [cleanUser, cleanPass]
         );
 
         if (!result.rows || result.rows.length === 0) {
@@ -30,14 +30,6 @@ router.post('/login', async (req, res) => {
         }
 
         const user = result.rows[0];
-
-        // Verificación de credenciales (en MVP manejamos hash/texto directo)
-        if (user.password_hash !== cleanPass) {
-            return res.status(401).json({
-                ok: false,
-                mensaje: 'Usuario o contraseña incorrectos.'
-            });
-        }
 
         // Retornar información de sesión
         res.json({

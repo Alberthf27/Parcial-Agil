@@ -9,7 +9,7 @@ const obligacionesRoutes = require('./routes/obligaciones');
 const dashboardRoutes = require('./routes/dashboard');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 
 // Middlewares
 app.use(cors());
@@ -18,6 +18,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Servir archivos estáticos del frontend
+app.get('/vendor/lucide.js', (req, res) => res.sendFile(path.join(__dirname, '../node_modules/lucide/dist/umd/lucide.min.js')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Servir la carpeta de comprobantes subidos
@@ -34,7 +35,7 @@ app.get('/api/status', (req, res) => {
         ok: true,
         nombre: 'Castillo Robles API',
         estado: 'operativo',
-        motor_db: db.isPostgres() ? 'Neon PostgreSQL (Cloud)' : 'Motor Local Persistente (Fallback)',
+        motor_db: db.isPostgres() ? 'PostgreSQL' : 'Motor Local Persistente (Fallback)',
         timestamp: new Date().toISOString()
     });
 });
@@ -58,13 +59,11 @@ async function startServer() {
         app.listen(PORT, () => {
             console.log(`=======================================================`);
             console.log(`Castillo Robles escuchando en: http://localhost:${PORT}`);
-            console.log(`Perfil Gerente:   usuario: gerente   | clave: gerente123`);
-            console.log(`Perfil Asistente: usuario: asistente | clave: asistente123`);
-            console.log(`Base de Datos:    ${db.isPostgres() ? 'Neon PostgreSQL' : 'Local Fallback'}`);
+            console.log(`Base de Datos:    ${db.isPostgres() ? 'PostgreSQL' : 'Local Fallback'}`);
             console.log(`=======================================================`);
         });
     } catch (error) {
-        console.error('Error fatal al iniciar el servidor:', error);
+        console.error('Error al iniciar el servidor', error.code || error.name);
         process.exit(1);
     }
 }

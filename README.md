@@ -101,9 +101,10 @@ Paarcial_Agile/
 2. Configuración de Base de Datos:
    - **Opción A (Recomendada):** Crear archivo `.env` en la raíz con la cadena de conexión de Neon:
      ```env
-     PORT=3000
-     DATABASE_URL=postgresql://usuario:password@ep-xyz.us-east-2.aws.neon.tech/neondb?sslmode=require
+     PORT=3001
+     DATABASE_URL=postgresql://usuario:password@ep-xyz.sa-east-1.aws.neon.tech/sistema_pagos?sslmode=verify-full
      ```
+   - Para Neon por HTTPS usa `NEON_HTTP=true` con Node.js 20 o superior. Si el entorno requiere proxy, usa Node.js 24.5+ con `NODE_USE_ENV_PROXY=1`. El arranque inicializa el esquema y los datos de demostración en una transacción. Si falla PostgreSQL, se detiene el arranque.
    - **Opción B (Fallback Local):** Si `DATABASE_URL` no está definida, el sistema activa automáticamente su motor de persistencia local en `data/local_db.json`.
 
 3. Iniciar el servidor:
@@ -112,7 +113,7 @@ Paarcial_Agile/
    ```
 
 4. Abrir en el navegador:
-   👉 **http://localhost:3000**
+   👉 **http://localhost:3001**
 
 ---
 

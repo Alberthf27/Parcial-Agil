@@ -58,7 +58,7 @@
 
 ## 4. Stack Tecnológico y Arquitectura
 - **Backend:** Node.js (v18+) con **Express.js** estructurado en controladores y rutas REST desacopladas.
-- **Persistencia:** Conector híbrido a **PostgreSQL (Neon Cloud)** con respaldo automático a motor JSON local (`data/local_db.json`) si no hay conexión a internet.
+- **Persistencia:** Conector híbrido a **PostgreSQL (Neon Cloud)** con respaldo automático a motor JSON local (`data/local_db.json`) si no se configura DATABASE_URL.
 - **Gestión de Archivos:** **Multer** para carga y validación de vouchers (JPG, PNG, WEBP, PDF, SVG) con nombres hasheados únicos.
 - **Frontend:** SPA modular con Vanilla JavaScript, Tailwind CSS (configurado en modo corporativo Light), tipografía dual (`Plus Jakarta Sans` + `JetBrains Mono`) e iconografía vectorial **Lucide Icons**.
 - **Testing:** Suite E2E con **Playwright** (`npm test`).

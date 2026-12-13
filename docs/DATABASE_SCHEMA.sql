@@ -2,6 +2,10 @@
 -- CashFlow Guard - Esquema de Base de Datos (Neon PostgreSQL)
 -- =======================================================
 
+DO $schema$
+BEGIN
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- 1. Tabla de Usuarios y Roles
 CREATE TABLE IF NOT EXISTS usuarios (
     id SERIAL PRIMARY KEY,
@@ -11,6 +15,13 @@ CREATE TABLE IF NOT EXISTS usuarios (
     rol VARCHAR(20) NOT NULL CHECK (rol IN ('gerente', 'asistente')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+           AND table_name = 'usuarios' AND column_name = 'password') THEN
+    ALTER TABLE usuarios RENAME COLUMN password TO password_hash;
+END IF;
+UPDATE usuarios SET password_hash = crypt(password_hash, gen_salt('bf', 10))
+WHERE password_hash !~ '^[$]2[aby][$]';
 
 -- 2. Tabla de Obligaciones / Gastos
 CREATE TABLE IF NOT EXISTS obligaciones (
@@ -22,7 +33,7 @@ CREATE TABLE IF NOT EXISTS obligaciones (
     fecha_emision DATE NOT NULL,
     fecha_vencimiento DATE NOT NULL,
     cuota_info VARCHAR(50) DEFAULT NULL, -- Para préstamos (ej. "Cuota 3 de 12")
-    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado')),
+    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
     fecha_pago DATE DEFAULT NULL,
     nro_operacion VARCHAR(80) DEFAULT NULL,
     comprobante_url TEXT DEFAULT NULL,
@@ -32,7 +43,24 @@ CREATE TABLE IF NOT EXISTS obligaciones (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Actualizar también instalaciones creadas con el esquema anterior.
+ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS tipo_comprobante VARCHAR(50) DEFAULT 'Factura Electrónica',
+    ADD COLUMN IF NOT EXISTS ruc_beneficiario VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR(50) DEFAULT 'Transferencia Bancaria',
+    ADD COLUMN IF NOT EXISTS motivo_anulacion TEXT,
+    ADD COLUMN IF NOT EXISTS hora_pago VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS creado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
+
+IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
+               AND conname = 'obligaciones_estado_con_anulacion') THEN
+    ALTER TABLE obligaciones DROP CONSTRAINT IF EXISTS obligaciones_estado_check,
+        ADD CONSTRAINT obligaciones_estado_con_anulacion CHECK (estado IN ('pendiente','pagado','anulado'));
+END IF;
+
 -- Índices para optimizar consultas de dashboard y filtros
 CREATE INDEX IF NOT EXISTS idx_obligaciones_fecha_venc ON obligaciones(fecha_vencimiento);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_estado ON obligaciones(estado);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_categoria ON obligaciones(categoria);
+END;
+$schema$;

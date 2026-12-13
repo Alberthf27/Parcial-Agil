@@ -3,13 +3,14 @@ const fs = require('fs');
 const assert = require('assert');
 const { chromium } = require('playwright');
 
-const BASE_URL = 'http://localhost:3000';
+require('dotenv').config();
+const BASE_URL = process.env.TEST_URL || `http://localhost:${process.env.PORT || 3001}`;
 
 async function runTestSuite() {
   console.log('🧪 Iniciando Suite de Pruebas Automatizadas (CashFlow Guard v1.0)...');
 
   const browser = await chromium.launch({
-    channel: 'msedge',
+    ...(fs.existsSync('/usr/bin/chromium') ? { executablePath: '/usr/bin/chromium' } : { channel: 'msedge' }),
     headless: true
   });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -143,17 +144,16 @@ async function runTestSuite() {
 
   // TEST 7: Auditoría de comprobante
   await test('HU-06: Visor modal de comprobante auditado', async () => {
-    const btnAudit = await page.$('#tabla-obligaciones-gerente button[onclick*="abrirVisorComprobante"]');
-    if (btnAudit) {
-      await btnAudit.click();
-      await page.waitForSelector('#modal-visor-comprobante:not(.hidden)');
-
-      const titulo = await page.textContent('#visor-titulo');
-      assert(titulo.includes('Auditoría'), 'El visor debe abrirse con el título de auditoría');
-
-      await page.click('#modal-visor-comprobante button.btn-close-modal >> nth=0');
-      await page.waitForSelector('#modal-visor-comprobante', { state: 'hidden' });
-    }
+    await page.selectOption('#filtro-mes-gerente', 'todos');
+    await page.selectOption('#filtro-anio-gerente', 'todos');
+    await page.locator('#tabla-obligaciones-gerente button[onclick*="abrirVisorComprobante"]').first().click();
+    await page.waitForSelector('#modal-visor-comprobante:not(.hidden)');
+    const titulo = await page.textContent('#visor-titulo');
+    assert(titulo.includes('Auditoría'), 'El visor debe abrirse con el título de auditoría');
+    const voucher = await page.request.get(new URL(await page.getAttribute('#visor-descargar', 'href'), BASE_URL).href);
+    assert(voucher.ok() && /^(image\/|application\/pdf)/.test(voucher.headers()['content-type']));
+    await page.click('#modal-visor-comprobante button.btn-close-modal >> nth=0');
+    await page.waitForSelector('#modal-visor-comprobante', { state: 'hidden' });
   });
 
   // TEST 8: Apertura de Ficha Técnica Detallada de Obligación
