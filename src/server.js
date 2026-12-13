@@ -14,6 +14,7 @@ const PORT = process.env.PORT || 3001;
 
 // Middlewares
 app.use(session({
+    name:process.env.PAGOS_DEMO === 'true' ? 'cashflow.demo' : 'connect.sid',
     secret: process.env.SESSION_SECRET || require('node:crypto').randomBytes(32).toString('hex'),
     resave:false, saveUninitialized:false,
     cookie:{httpOnly:true, sameSite:'lax', maxAge:8*3600000, secure:'auto'}
@@ -42,6 +43,7 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 
 // Montar Rutas de API
 app.use('/api/auth', authRoutes);
+app.use('/api/deudas', autenticado, require('./routes/deudas'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>
     req.method === 'GET' ? next() : permitir('asistente')(req,res,next), obligacionesRoutes);
 app.use('/api/dashboard', autenticado, permitir('gerente'), dashboardRoutes);
@@ -72,6 +74,7 @@ async function startServer() {
     try {
         console.log('Inicializando Sistema Castillo Robles...');
         await db.initDatabase();
+        require('./avisos').iniciar();
 
         app.listen(PORT, () => {
             console.log(`=======================================================`);
@@ -87,3 +90,4 @@ async function startServer() {
 
 if (require.main === module) startServer();
 module.exports = app;
+module.exports.startServer = startServer;

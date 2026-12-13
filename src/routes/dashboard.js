@@ -135,7 +135,7 @@ router.get('/export/csv', async (req, res) => {
     try {
         const { mes, anio } = req.query;
         const result = await db.query('SELECT * FROM obligaciones ORDER BY fecha_vencimiento ASC');
-        let list = result.rows || [];
+        let list = result.rows.filter(o => o.estado !== 'pagado');
 
         if (mes) {
             const m = parseInt(mes, 10);

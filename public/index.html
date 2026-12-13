@@ -102,6 +102,11 @@
                             <span>Dashboard</span>
                         </div>
                     </button>
+                    <button id="ver-anual" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Evolución anual</button>
+                    <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
+                    <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
+                    <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
+                    <p id="modo-demo" class="hidden px-3 py-2 text-xs text-amber-200">Simulación local · Sin dinero real</p>
                 </div>
             </div>
 
@@ -156,6 +161,8 @@
                         <button type="button" id="btn-consultar-gerente" class="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-2.5 py-1 rounded transition-subtle">
                             Consultar
                         </button>
+                        <a id="abrir-pdf" target="_blank" rel="noopener" class="rounded bg-slate-900 text-white text-xs px-2 py-1">Reporte PDF</a>
+                        <button id="enviar-pdf" class="rounded border px-2 py-1 text-xs bg-white">Enviar por correo</button>
                     </div>
                 </div>
             </header>
@@ -202,8 +209,8 @@
 
                         <div class="rounded-lg p-4 bg-emerald-600 text-white flex items-center justify-between shadow-xs border border-emerald-700">
                             <div>
-                                <p class="text-xs font-bold uppercase text-emerald-100 tracking-wider">Liquidados al 100%</p>
-                                <p id="asistente-count-pagados" class="text-3xl font-extrabold font-mono-numbers text-white mt-1">0</p>
+                                <p class="text-xs font-bold uppercase text-emerald-100 tracking-wider">Total pendientes</p>
+                                <p id="asistente-count-pendientes" class="text-3xl font-extrabold font-mono-numbers text-white mt-1">0</p>
                             </div>
                             <div class="w-10 h-10 rounded-lg bg-white/20 text-white flex items-center justify-center">
                                 <i data-lucide="check-circle-2" class="w-5 h-5"></i>
@@ -225,6 +232,10 @@
                                         class="w-full pl-8 pr-3 py-1.5 rounded bg-white border border-slate-300 focus:outline-none focus:border-blue-600 text-xs text-slate-900 placeholder-slate-400">
                                 </div>
 
+                                <select id="vista-deudas" aria-label="Alcance" class="rounded border bg-white px-2 py-1.5 text-xs">
+                                    <option value="actual">Este mes + atrasadas</option>
+                                    <option value="periodo">Por periodo</option>
+                                </select>
                                 <!-- Filtro Mes -->
                                 <select id="filtro-mes-asistente" class="px-2 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
                                     <option value="todos">Todos los Meses</option>
@@ -263,7 +274,7 @@
                                     <option value="vencido">Vencido</option>
                                     <option value="por_vencer">Por Vencer</option>
                                     <option value="programado">Programado</option>
-                                    <option value="pagado">Pagado</option>
+
                                     <option value="anulado">Anulado</option>
                                 </select>
                             </div>
@@ -454,12 +465,12 @@
                             </div>
                         </div>
 
-                        <!-- Auditoría de Comprobantes (Expandida hasta el fondo con scroll interno) -->
+                        <!-- Deudas por vencimiento (Expandida hasta el fondo con scroll interno) -->
                         <div class="lg:col-span-2 bento-card overflow-hidden flex flex-col min-h-0 shadow-xs">
                             <div class="p-2 border-b border-slate-200 bg-slate-50/60 flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
-                                <span class="text-xs font-bold text-slate-800">Auditoría de Comprobantes</span>
+                                <span class="text-xs font-bold text-slate-800">Deudas por vencimiento</span>
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <input type="text" id="buscador-gerente" placeholder="Filtrar auditoría..."
+                                    <input type="text" id="buscador-gerente" placeholder="Buscar deuda..."
                                         class="px-2 py-0.5 rounded bg-white border border-slate-300 text-xs text-slate-800 w-32 focus:border-blue-600">
                                     
                                     <!-- Filtro Mes Auditoría -->
@@ -496,7 +507,7 @@
                                     </select>
                                     
                                     <select id="filtro-estado-gerente" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-semibold text-emerald-800">
-                                        <option value="pagado">Pagados (Con Voucher)</option>
+
                                         <option value="todos">Todos los Estados</option>
                                         <option value="vencido">Vencidos</option>
                                         <option value="por_vencer">Por Vencer</option>
@@ -619,9 +630,18 @@
                         class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-900 placeholder-slate-400">
                 </div>
 
+                <section id="crear-desglose" class="desglose">
+                    <div class="flex items-center justify-between">
+                        <strong>Productos o servicios</strong>
+                        <button type="button" class="font-semibold text-blue-700">+ Agregar detalle</button>
+                    </div>
+                    <div class="lineas"></div>
+                    <output aria-live="polite"></output>
+                </section>
+
                 <div class="grid grid-cols-3 gap-2">
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Importe Capital (S/)</label>
+                        <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Importe (S/)</label>
                         <input type="number" id="crear-monto" step="0.01" min="0.01" max="9999999999.99" required placeholder="0.00"
                             class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers font-bold">
                     </div>
@@ -748,7 +768,16 @@
                     </div>
                 </div>
 
+                <div id="pagar-lineas"></div>
                 <!-- Método de Pago -->
+                <div id="pago-demo" class="hidden p-2 rounded bg-amber-50 text-xs text-amber-950">
+                    <strong>Simulación de proveedor · Sin cargo real</strong>
+                    <div class="flex gap-2 mt-2">
+                        <select id="medio-elegido" class="rounded border p-1"></select>
+                        <button type="button" id="simular" class="rounded bg-slate-900 text-white px-2 py-1">Simular y generar voucher</button>
+                    </div>
+                    <p class="mt-2">O registra un pago externo con el formulario inferior.</p>
+                </div>
                 <div>
                     <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Método de Pago</label>
                     <select id="pagar-metodo" required class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-800 font-medium">
@@ -892,6 +921,15 @@
                             class="w-full px-3 py-2 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers focus:border-blue-600 focus:outline-none">
                     </div>
                 </div>
+
+                <section id="editar-desglose" class="desglose">
+                    <div class="flex items-center justify-between">
+                        <strong>Productos o servicios</strong>
+                        <button type="button" class="font-semibold text-blue-700">+ Agregar detalle</button>
+                    </div>
+                    <div class="lineas"></div>
+                    <output aria-live="polite"></output>
+                </section>
 
                 <div class="grid grid-cols-3 gap-3">
                     <div>
@@ -1077,6 +1115,7 @@
                     </div>
                 </div>
 
+                <div id="detalle-lineas"></div>
                 <!-- Grilla de Parámetros -->
                 <div class="grid grid-cols-2 gap-2 text-slate-700">
                     <div class="p-2 bg-slate-50 rounded border border-slate-200">
@@ -1155,10 +1194,40 @@
 
     <!-- Scripts Modulares -->
     <script src="/js/documento.js"></script>
+    <dialog id="anual" class="panel-deudas">
+        <form method="dialog"><button class="float-right rounded border px-3 py-1 text-xs">Cerrar</button></form>
+        <h2 class="text-lg font-bold">Deudas de los últimos 12 meses</h2>
+        <p class="text-sm text-slate-600">Totales por vencimiento, sin anulaciones. Selecciona un mes para ver el saldo pendiente.</p>
+        <div class="overflow-x-auto"><div id="barras"></div></div>
+        <section aria-live="polite">
+            <h3 id="mes-detalle" class="font-bold pt-4"></h3>
+            <p class="text-sm text-slate-600">El detalle de las pagadas está en el <a id="pdf-detalle" class="text-blue-700 underline" target="_blank" rel="noopener">reporte mensual en PDF</a>.</p>
+            <div id="filas-detalle"></div>
+        </section>
+    </dialog>
+    <dialog id="config-demo" class="panel-deudas">
+        <h2 class="font-bold">Medios simulados para proveedores</h2>
+        <p class="text-sm text-slate-600">Habilita las opciones de prueba para el asistente. No se usan datos bancarios.</p>
+        <label class="block my-3"><input type="checkbox" value="Billetera digital"> Billetera de prueba</label>
+        <label class="block my-3"><input type="checkbox" value="Tarjeta"> Tarjeta de prueba</label>
+        <button id="guardar-medios" class="rounded px-3 py-2 bg-slate-900 text-white text-sm">Guardar</button>
+        <form method="dialog" class="inline"><button class="rounded border px-3 py-2 text-sm">Cancelar</button></form>
+    </dialog>
+    <template id="linea-comprobante">
+        <div class="linea-comprobante">
+            <label>Descripción<input class="producto" type="text" maxlength="120" required placeholder="Ej. Papel A4"></label>
+            <label>Cant.<input class="cantidad" inputmode="numeric" pattern="[1-9][0-9]{0,8}" required></label>
+            <label>Precio S/<input class="precio" inputmode="decimal" pattern="[0-9]{1,10}([.,][0-9]{1,2})?" required placeholder="0.00"></label>
+            <span></span>
+            <button type="button" aria-label="Quitar detalle" title="Quitar detalle">×</button>
+        </div>
+    </template>
+    <script src="/js/desglose.js"></script>
     <script src="/js/api.js"></script>
     <script src="/js/auth.js"></script>
     <script src="/js/asistente.js"></script>
     <script src="/js/gerente.js"></script>
+    <script src="/js/deudas.js"></script>
     <script src="/js/app.js"></script>
 </body>
 </html>

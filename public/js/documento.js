@@ -19,6 +19,13 @@ const Documento = {
         }
         return {serie:clave, numero:valor.padStart(8,'0')};
     },
+    // El precio se convierte a céntimos antes de multiplicar por unidades.
+    subtotal(cantidad, precio) {
+        if (!/^[1-9]\d{0,8}$/.test(String(cantidad)) ||
+            !/^\d{1,10}(\.\d{1,2})?$/.test(String(precio))) return null;
+        const valor = Number(cantidad) * Math.round(Number(precio) * 100);
+        return valor > 0 && valor <= 999999999999 ? valor : null;
+    },
     etiqueta(item) {
         return item.serie ? item.serie + '-' + item.numero : '';
     }

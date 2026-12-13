@@ -10,7 +10,9 @@
     "css": "tailwindcss --content \"./public/**/*.{html,js}\" -o public/dist/tailwind.css --minify",
     "prestart": "npm run css",
     "predev": "npm run css",
-    "test:validaciones": "node --test tests/validaciones.test.js"
+    "test:validaciones": "node --test tests/validaciones.test.js",
+    "demo:deudas": "npm run css && node scripts/demo-deudas.js",
+    "test:demo": "npm run css && node --test tests/demo-deudas.test.js"
   },
   "keywords": [
     "cashflow",
@@ -32,10 +34,13 @@
     "lucide": "^1.91.0",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
+    "nodemailer": "^10.6.6",
     "pdf-lib": "^1.17.1",
+    "pdfkit": "^0.21.0",
     "pg": "^8.13.1",
     "sharp": "^0.34.5",
-    "tailwindcss": "^3.4.19"
+    "tailwindcss": "^3.4.19",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "playwright": "^1.64.1"

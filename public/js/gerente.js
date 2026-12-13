@@ -6,7 +6,12 @@ window.GerenteModule = {
     ITEMS_POR_PAGINA: 15,
 
     init: async () => {
+        GerenteModule.paginaActual = 1;
+        document.getElementById('buscador-gerente').value = '';
+        document.getElementById('filtro-estado-gerente').value = 'todos';
+        document.getElementById('filtro-categoria-gerente').value = 'todas';
         GerenteModule.setDefaultPeriod();
+        Deudas.periodo();
         if (!GerenteModule.eventsBound) {
             GerenteModule.bindEvents();
             GerenteModule.eventsBound = true;
@@ -23,16 +28,16 @@ window.GerenteModule = {
         const selAnio = document.getElementById('gerente-anio');
         const ajustar = () => configurarPeriodo(selAnio, selMes, true);
         configurarPeriodo(selAnio, selMes, false);
-        selAnio.onchange = ajustar;
+        selAnio.onchange = () => { ajustar(); Deudas.periodo(); };
         if (selMes) selMes.value = mesActual;
         if (selAnio) selAnio.value = anioActual;
         ajustar();
 
         const filtroMesAuditoria = document.getElementById('filtro-mes-gerente');
         const filtroAnioAuditoria = document.getElementById('filtro-anio-gerente');
-        configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, true);
-        if (filtroMesAuditoria) filtroMesAuditoria.value = mesActual;
-        if (filtroAnioAuditoria) filtroAnioAuditoria.value = anioActual;
+        configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, false);
+        if (filtroMesAuditoria) filtroMesAuditoria.value = 'todos';
+        if (filtroAnioAuditoria) filtroAnioAuditoria.value = 'todos';
     },
 
     bindEvents: () => {
@@ -44,11 +49,13 @@ window.GerenteModule = {
 
         const resetYcargar = () => {
             GerenteModule.paginaActual = 1;
+            filtroMesAuditoria.value = document.getElementById('gerente-mes').value;
+            filtroAnioAuditoria.value = document.getElementById('gerente-anio').value;
             GerenteModule.cargarDashboard();
         };
 
         const resetYfiltrar = () => {
-            configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, filtroEst.value === 'pagado');
+            configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, false);
             GerenteModule.paginaActual = 1;
             GerenteModule.renderTablaAuditoria();
         };
@@ -88,7 +95,7 @@ window.GerenteModule = {
             btnExportCsv.onclick = () => {
                 const mes = document.getElementById('gerente-mes').value;
                 const anio = document.getElementById('gerente-anio').value;
-                window.Toast.info('Descargando libro de compromisos y auditoría en formato CSV...', 3000);
+                window.Toast.info('Descargando deudas del periodo en CSV...', 3000);
                 window.location.href = API.getExportCsvUrl(mes, anio);
             };
         }
@@ -116,7 +123,7 @@ window.GerenteModule = {
             GerenteModule.renderKpis(resKpis);
 
             // 2. Obtener Obligaciones para la tabla de auditoría del periodo
-            const resOblig = await API.getObligaciones();
+            const resOblig = await API.getObligaciones({vista:'periodo'});
             if (resOblig.ok) {
                 GerenteModule.obligaciones = resOblig.obligaciones || [];
                 GerenteModule.renderTablaAuditoria();
@@ -173,7 +180,7 @@ window.GerenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-gerente');
         const catVal = filtroCat ? filtroCat.value : 'todas';
         const selectEst = document.getElementById('filtro-estado-gerente');
-        const filtroEst = selectEst ? selectEst.value : 'pagado';
+        const filtroEst = selectEst ? selectEst.value : 'todos';
         const buscador = document.getElementById('buscador-gerente');
         const q = buscador ? buscador.value.trim().toLowerCase() : '';
 
@@ -182,7 +189,10 @@ window.GerenteModule = {
         const filtroAnioAud = document.getElementById('filtro-anio-gerente');
         const anioAudVal = filtroAnioAud ? filtroAnioAud.value : 'todos';
 
-        let filtradas = GerenteModule.obligaciones;
+        let filtradas = GerenteModule.obligaciones.filter(o => o.estado === (filtroEst === 'anulado' ? 'anulado' : 'pendiente'));
+        if (mesAudVal === 'todos' && anioAudVal === 'todos' && filtroEst !== 'anulado') {
+            filtradas = filtradas.filter(o => o.fecha_vencimiento.slice(0,7) <= horaLima().slice(0,7));
+        }
 
         if (filtroEst && filtroEst !== 'todos') {
             filtradas = filtradas.filter(o => o.estado === filtroEst || o.semaforo.codigo === filtroEst);
@@ -194,13 +204,13 @@ window.GerenteModule = {
 
         const coincide = fecha => fecha && (mesAudVal === 'todos' || +fecha.slice(5,7) === +mesAudVal)
             && (anioAudVal === 'todos' || +fecha.slice(0,4) === +anioAudVal);
-        filtradas = filtradas.filter(o => coincide(o.fecha_vencimiento) ||
-            (o.estado === 'pagado' && coincide(o.fecha_pago)));
+        filtradas = filtradas.filter(o => coincide(o.fecha_vencimiento));
 
         if (q) {
             filtradas = filtradas.filter(o =>
                 Documento.etiqueta(o).toLowerCase().includes(q) ||
                 (o.descripcion || '').toLowerCase().includes(q) ||
+                o.detalles.some(d => d.descripcion.toLowerCase().includes(q)) ||
                 (o.beneficiario || '').toLowerCase().includes(q) ||
                 (o.ruc_beneficiario || '').toLowerCase().includes(q) ||
                 (o.nro_operacion || '').toLowerCase().includes(q)
@@ -231,7 +241,7 @@ window.GerenteModule = {
                 <tr>
                     <td colspan="6" class="py-10 text-center text-slate-400">
                         <i data-lucide="folder-search" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
-                        <p class="text-xs">No se encontraron registros de auditoría en este periodo.</p>
+                        <p class="text-xs">No hay deudas para estos filtros.</p>
                     </td>
                 </tr>
             `;
@@ -259,11 +269,7 @@ window.GerenteModule = {
         itemsPagina.forEach(item => {
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50 transition-subtle border-b border-slate-100 cursor-pointer';
-            tr.onclick = () => {
-                if (window.AsistenteModule && window.AsistenteModule.abrirDetalle) {
-                    window.AsistenteModule.abrirDetalle(item.id);
-                }
-            };
+            tr.onclick = () => AsistenteModule.abrirDetalle(item);
 
             // Etiquetas sólidas de alto contraste con iconos simbólicos
             let semaforoHtml = '';
@@ -279,18 +285,7 @@ window.GerenteModule = {
                 semaforoHtml = `<span class="status-pill status-por-pagar text-[11px] px-2 py-0.5" title="${item.semaforo.detalle_tiempo || 'Por Vencer'}"><i data-lucide="clock" class="w-3 h-3"></i><span>Por Vencer</span></span>`;
             }
 
-            let compHtml = '<span class="text-slate-400 font-mono text-xs">—</span>';
-            if (item.estado === 'pagado') {
-                compHtml = `
-                    <button type="button" onclick="event.stopPropagation(); window.GerenteModule.abrirVisorComprobante(${item.id})"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-slate-700 transition-subtle text-xs font-medium" title="Auditar comprobante">
-                        <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600"></i>
-                        <span>Auditar</span>
-                    </button>
-                `;
-            } else if (item.estado === 'anulado') {
-                compHtml = '<span class="text-slate-400 font-mono text-xs">ANULADO</span>';
-            }
+            const compHtml = '<button type="button" class="text-blue-700 font-semibold text-xs">Ver ficha</button>';
 
             const fechaFormat = typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento;
 
@@ -307,6 +302,10 @@ window.GerenteModule = {
                 <td class="w-20 text-center whitespace-nowrap">${compHtml}</td>
             `;
 
+            const proveedor = document.createElement('div');
+            proveedor.className = 'truncate text-xs text-slate-500';
+            proveedor.textContent = item.beneficiario;
+            tr.cells[1].append(proveedor);
             tbody.appendChild(tr);
         });
 

@@ -278,9 +278,9 @@ async function crear(filas, usuario) {
     if (usePostgres) {
         const result = await query(`INSERT INTO obligaciones
             (categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-             fecha_emision,fecha_vencimiento,cuota_info,serie,numero,creado_por)
+             fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,creado_por)
             SELECT categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-                   fecha_emision,fecha_vencimiento,cuota_info,serie,numero,$2
+                   fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,$2
             FROM json_populate_recordset(NULL::obligaciones, $1::json) RETURNING *`,
             [JSON.stringify(filas), usuario]);
         return result.rows;
@@ -298,13 +298,14 @@ async function crear(filas, usuario) {
 }
 
 // La condición se comprueba al escribir, incluso si otra sesión ya leyó el mismo registro.
-async function actualizar(id, cambios, archivo) {
+async function actualizar(id, cambios, archivo, revision) {
     if (usePostgres) {
         // Solo se reciben claves construidas por el controlador.
         const campos = Object.keys(cambios).map((clave,i) => clave+' = $'+(i+2));
-        const params = [id, ...Object.values(cambios)];
-        let sql = `UPDATE obligaciones SET ${campos.join(', ')}, updated_at=CURRENT_TIMESTAMP
-                   WHERE id=$1 AND estado='pendiente' RETURNING *`;
+        const params = [id, ...Object.entries(cambios).map(([k,v]) => k==='detalles' ? JSON.stringify(v) : v)];
+        const condicion = revision === undefined ? '' : ' AND revision=$'+params.push(revision);
+        let sql = `UPDATE obligaciones SET ${campos.join(', ')}, updated_at=CURRENT_TIMESTAMP, revision=revision+1
+                   WHERE id=$1 AND estado='pendiente'${condicion} RETURNING *`;
         if (archivo) {
             const h = params.push(archivo.huella);
             const b = params.push(archivo.base64);
@@ -317,15 +318,15 @@ async function actualizar(id, cambios, archivo) {
     }
     const db = readLocalDb();
     const item = db.obligaciones.find(o => o.id === id && o.estado === 'pendiente');
-    if (!item) return;
+    if (!item || (revision !== undefined && revision !== (item.revision ?? 0))) return;
     if (archivo) {
         if (db.obligaciones.some(o => o.estado === 'pagado' &&
-            Number(o.nro_operacion) === Number(cambios.nro_operacion))) conflicto('pago_operacion_unica');
+            String(o.nro_operacion).replace(/^0+/, '') === String(cambios.nro_operacion).replace(/^0+/, ''))) conflicto('pago_operacion_unica');
         db.comprobantes ??= {};
         if (Object.values(db.comprobantes).some(c => c.huella === archivo.huella)) conflicto('comprobantes_huella_key');
         db.comprobantes[id] = archivo;
     } else if (!cambios.estado) verificarDuplicado(db.obligaciones, {...item,...cambios});
-    Object.assign(item, cambios, {updated_at:new Date().toISOString()});
+    Object.assign(item, cambios, {revision:(item.revision ?? 0)+1,updated_at:new Date().toISOString()});
     writeLocalDb(db);
     return item;
 }
@@ -336,4 +337,35 @@ async function comprobante(id) {
     return readLocalDb().comprobantes?.[id];
 }
 
-module.exports = {cerrar: () => pool?.end?.(), initDatabase, query, nombresProveedor, crear, actualizar, comprobante, isPostgres: () => usePostgres};
+// Configuración y marcas de entrega compartidas entre las instancias de PostgreSQL.
+const rutaPreferencias = localDbPath + '.prefs';
+function preferenciasLocales() {
+    return fs.existsSync(rutaPreferencias) ? JSON.parse(fs.readFileSync(rutaPreferencias,'utf8')) : {};
+}
+
+async function guardar(clave, valor, soloNuevo = false) {
+    if (usePostgres) {
+        const conflicto = soloNuevo ? 'NOTHING' : 'UPDATE SET valor=EXCLUDED.valor';
+        const result = valor === null
+            ? await query('DELETE FROM preferencias WHERE clave=$1 RETURNING clave',[clave])
+            : await query(`INSERT INTO preferencias VALUES ($1,$2::json)
+                ON CONFLICT (clave) DO ${conflicto} RETURNING clave`,[clave, JSON.stringify(valor)]);
+        return result.rows.length > 0;
+    }
+    const preferencias = preferenciasLocales();
+    if (soloNuevo && Object.hasOwn(preferencias,clave)) return false;
+    if (valor === null) delete preferencias[clave];
+    else preferencias[clave] = valor;
+    fs.writeFileSync(rutaPreferencias,JSON.stringify(preferencias),{mode:0o600});
+    return true;
+}
+
+async function preferencias(prefijo) {
+    if (usePostgres) {
+        const result = await query('SELECT clave,valor FROM preferencias WHERE starts_with(clave,$1)',[prefijo]);
+        return Object.fromEntries(result.rows.map(o => [o.clave,o.valor]));
+    }
+    return Object.fromEntries(Object.entries(preferenciasLocales()).filter(([k]) => k.startsWith(prefijo)));
+}
+
+module.exports = {guardar, preferencias, cerrar: () => pool?.end?.(), initDatabase, query, nombresProveedor, crear, actualizar, comprobante, isPostgres: () => usePostgres};

@@ -1,0 +1,78 @@
+const enviarNotificacion = async (...args) => (await import('web-push')).sendNotification(...args);
+const crypto = require('node:crypto');
+const db = require('./db');
+const {ahoraPeru, exigir} = require('./validacion');
+const {mesRelativo, correoListo, enviar, deudas} = require('./reportes');
+
+let claves;
+async function vapid() {
+    if (!claves) {
+        const {VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey} = process.env;
+        if (publicKey && privateKey) claves = {publicKey,privateKey};
+        else {
+            const fs = require('node:fs');
+            const archivo = require('node:path').join(__dirname,'../.vapid.json');
+            const push = await import('web-push');
+            if (!fs.existsSync(archivo)) {
+                try { fs.writeFileSync(archivo,JSON.stringify(push.generateVAPIDKeys()),{flag:'wx',mode:0o600}); }
+                catch (e) { if (e.code !== 'EEXIST') throw e; }
+            }
+            claves = JSON.parse(fs.readFileSync(archivo,'utf8'));
+        }
+    }
+    return claves;
+}
+
+function claveDispositivo(sub) {
+    let url;
+    try { url = new URL(sub.endpoint); } catch { exigir(false,'Suscripción inválida.'); }
+    exigir(url.protocol==='https:' && !url.port && !url.username && !url.password &&
+        /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/.test(url.hostname)
+        && typeof sub.keys?.p256dh==='string' && typeof sub.keys?.auth==='string' &&
+        Buffer.from(sub.keys.p256dh,'base64url').length===65 && Buffer.from(sub.keys.auth,'base64url').length===16,
+        'Servicio de notificaciones o claves no válidos.');
+    return 'push:'+crypto.createHash('sha256').update(url.href).digest('hex');
+}
+
+// Reserva compartida para evitar envíos simultáneos en varios servidores.
+async function unaVez(clave,accion) {
+    if (!await db.guardar(clave,true,true)) return false;
+    try { await accion(); return true; }
+    catch (e) { await db.guardar(clave,null); throw e; }
+}
+
+async function avisar(clave, sub, hoy, cantidad, enviarPush) {
+    return unaVez('aviso:'+clave+':'+hoy,async()=>{
+        try {
+            await enviarPush(sub,JSON.stringify({hoy,cantidad}),{
+                TTL:Math.max(1,Math.floor((Date.parse(hoy+'T23:59:59-05:00')-Date.now())/1000)),
+                timeout:10000, vapidDetails:{subject:process.env.VAPID_SUBJECT || 'mailto:admin@example.org',...await vapid()}
+            });
+        } catch(e) {
+            if ([404,410].includes(e.statusCode)) await db.guardar(clave,null);
+            else throw e;
+        }
+    });
+}
+
+async function revisar(enviarPush = enviarNotificacion) {
+    const hoy = ahoraPeru().slice(0,10);
+    const dispositivos = Object.entries(await db.preferencias('push:'));
+    if (dispositivos.length) {
+        const cantidad = (await deudas()).filter(o=>o.estado==='pendiente' && o.fecha_vencimiento===hoy).length;
+        if (cantidad) for (const [k,sub] of dispositivos) {
+            await avisar(k,sub,hoy,cantidad,enviarPush).catch(()=>console.warn('No se pudo entregar un aviso de vencimiento.'));
+        }
+    }
+    if (correoListo() && process.env.REPORTE_AUTOMATICO==='true') {
+        const mes = mesRelativo(hoy.slice(0,7),-1);
+        await unaVez('correo:'+mes,()=>enviar(mes));
+    }
+}
+
+function iniciar() {
+    const ejecutar = () => revisar().catch(e=>console.error('Error en entregas programadas',e.code || e.name));
+    ejecutar();
+    setInterval(ejecutar, 5*60*1000).unref();
+}
+module.exports = {iniciar, revisar, vapid, claveDispositivo, unaVez};

@@ -8,7 +8,7 @@
 ## 1. Visión General del Negocio
 - **Sistema:** **CashFlow Guard** — Control Financiero y Gestión de Pasivos.
 - **Problema de Negocio:** Penalizaciones financieras, intereses moratorios bancarios y multas de SUNAT generadas por olvido o desorganización de los plazos de vencimiento.
-- **Solución:** Sistema web modular de alta fidelidad donde el **Asistente** registra pasivos certificados con RUC y comprobante, y el **Gerente** supervisa en tiempo real los 4 KPIs clave del mes y audita vouchers fotográficos y PDFs.
+- **Solución:** Sistema web modular de alta fidelidad donde el **Asistente** registra pasivos certificados con RUC y comprobante, y el **Gerente** supervisa en tiempo real los 4 KPIs clave del mes y consulta el gráfico anual y los reportes mensuales.
 - **Enfoque de Experiencia:** Alta densidad de datos, cifras tabulares monoespaciadas y ausencia total de bloqueos intrusivos (`alert()` sustituido por sistema de Toasts asíncronos).
 
 ---
@@ -28,7 +28,7 @@
      3. Total pendiente en plazo regular.
      4. Total en riesgo de mora (vencidos + próximos $\le 3$ días).
    - Desglose presupuestario por categoría.
-   - Auditoría de comprobantes digitales a pantalla completa.
+   - Consulta de fichas y gráfico de los últimos doce meses por vencimiento. Las deudas pagadas se detallan únicamente en el reporte mensual.
    - Exportación de libros contables en formato **CSV compatible con Microsoft Excel**.
 
 ---
@@ -46,6 +46,8 @@
    - Para facturas, boletas y recibos por honorarios se exige RUC, serie alfanumérica de cuatro caracteres y correlativo positivo de hasta ocho dígitos. El sistema normaliza la serie a mayúsculas y completa el número con ceros a la izquierda.
    - Se bloquea repetir RUC, tipo, serie y número entre registros pendientes y pagados. Una anulación permite volver a registrar el documento corregido. Cambiar la razón social para un RUC conocido requiere confirmación.
    - Los registros históricos sin numeración conservan su información. Al editar un comprobante numerado antiguo hay que completar su identificación. Solo se pueden detectar coincidencias exactas entre documentos que ya tienen dichos datos.
+   - Servicios y proveedores admiten un desglose opcional en `obligaciones.detalles`. Cada comprobante se liquida una sola vez por su total. La interfaz usa `revision` para detectar cambios concurrentes en edición, anulación y pago manual.
+   - La vista inicial incluye pendientes hasta fin del mes actual en Lima. Los futuros y anulados se consultan con filtros explícitos. El gerente tiene acceso de lectura a las fichas y los informes. El asistente registra los pagos.
 4. **Semáforo de Vencimiento:**
    - **Mora Activa:** Vencimiento < Fecha actual y `estado == 'pendiente'`.
    - **Vencimiento Inminente:** Faltan entre 0 y 3 días y `estado == 'pendiente'`.
@@ -60,7 +62,7 @@
 ---
 
 ## 4. Stack Tecnológico y Arquitectura
-- **Backend:** Node.js (v18+) con **Express.js** estructurado en controladores y rutas REST desacopladas.
+- **Backend:** Node.js (v20+) con **Express.js** estructurado en controladores y rutas REST desacopladas.
 - **Persistencia:** Conector híbrido a **PostgreSQL (Neon Cloud)** con respaldo automático a motor JSON local (`data/local_db.json`) si no se configura DATABASE_URL.
 - **Gestión de Archivos:** **Multer** para carga y validación de vouchers (JPG, PNG, WEBP, PDF). Los archivos nuevos se almacenan en la base con huella SHA-256 única.
 - **Frontend:** SPA modular con Vanilla JavaScript, Tailwind CSS (configurado en modo corporativo Light), tipografía dual (`Plus Jakarta Sans` + `JetBrains Mono`) e iconografía vectorial **Lucide Icons**.

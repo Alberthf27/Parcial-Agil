@@ -54,6 +54,7 @@ const API = {
     // 3. Obligaciones
     getObligaciones: async (filtros = {}) => {
         const queryParams = new URLSearchParams();
+        if (filtros.vista) queryParams.set('vista',filtros.vista);
         if (filtros.mes) queryParams.append('mes', filtros.mes);
         if (filtros.anio) queryParams.append('anio', filtros.anio);
         if (filtros.categoria && filtros.categoria !== 'todas') queryParams.append('categoria', filtros.categoria);
@@ -82,11 +83,11 @@ const API = {
         return await res.json();
     },
 
-    anularObligacion: async (id, motivo) => {
+    anularObligacion: async (id, motivo, revision) => {
         const res = await solicitar(`/api/obligaciones/${id}/anular`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ motivo })
+            body: JSON.stringify({ motivo, revision })
         });
         return await res.json();
     },

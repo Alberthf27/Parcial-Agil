@@ -37,3 +37,6 @@ build/
 uploads/voucher-*
 
 .env.team*
+.vapid.json
+data/deudas-demo.json
+*.json.prefs

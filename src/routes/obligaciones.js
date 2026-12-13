@@ -6,7 +6,7 @@ const db = require('../db');
 const valid = require('../validacion');
 const { exigir } = valid;
 const { huella } = require('../comprobantes');
-const upload = multer({limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5, fieldSize: 256 }});
+const upload = multer({limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 6, fieldSize: 256 }});
 
 router.use(valid.filtros);
 router.param('id', (req, res, next, id) => {
@@ -32,6 +32,7 @@ function enrichObligacionWithSemaforo(rawItem) {
 
     const item = {
         ...rawItem,
+        detalles:rawItem.detalles ?? [], revision:rawItem.revision ?? 0,
         fecha_vencimiento: fVencStr,
         fecha_emision: fEmisStr,
         fecha_pago: fPagoStr,
@@ -117,12 +118,15 @@ router.get('/', async (req, res) => {
         let list = result.rows || [];
 
         // Filtrar y enriquecer
-        let enriched = list.map(enrichObligacionWithSemaforo);
+        const vista = req.query.vista || (mes || anio || estado ? 'periodo' : 'actual');
+        const periodo = valid.ahoraPeru().slice(0,7);
+        let enriched = list.filter(o => o.estado !== 'pagado').map(enrichObligacionWithSemaforo);
+        if (vista === 'actual') enriched = enriched.filter(o =>
+            o.estado === 'pendiente' && o.fecha_vencimiento.slice(0,7) <= periodo);
 
         const coincide = fecha => fecha && (!mes || +fecha.slice(5,7) === +mes) &&
             (!anio || +fecha.slice(0,4) === +anio);
-        enriched = enriched.filter(o => coincide(o.fecha_vencimiento) ||
-            (o.estado === 'pagado' && coincide(o.fecha_pago)));
+        enriched = enriched.filter(o => coincide(o.fecha_vencimiento));
 
         if (categoria && categoria !== 'todas') {
             enriched = enriched.filter(o => o.categoria.toLowerCase() === categoria.toLowerCase());
@@ -147,6 +151,7 @@ router.get('/', async (req, res) => {
             const queryClean = q.trim().toLowerCase();
             enriched = enriched.filter(o =>
                 (o.descripcion || '').toLowerCase().includes(queryClean) ||
+                o.detalles.some(d=>d.descripcion.toLowerCase().includes(queryClean)) ||
                 (o.beneficiario || '').toLowerCase().includes(queryClean) ||
                 (o.ruc_beneficiario || '').toLowerCase().includes(queryClean) ||
                 Documento.etiqueta(o).toLowerCase().includes(queryClean) ||
@@ -210,8 +215,8 @@ router.get('/:id/comprobante', manejar(async (req,res) => {
 }));
 
 async function modificar(req,res,cambios,archivo) {
-    const row = await db.actualizar(Number(req.params.id), cambios, archivo);
-    exigir(row, 'La obligación ya no está pendiente. Actualiza la lista.', 409);
+    const row = await db.actualizar(Number(req.params.id), cambios, archivo, req.revision);
+    exigir(row, 'La deuda cambió. Actualiza la lista y revisa los datos antes de continuar.', 409);
     res.json({ok:true, obligacion:enrichObligacionWithSemaforo(row)});
 }
 
@@ -219,6 +224,10 @@ async function pendiente(req) {
     const row = (await db.query('SELECT * FROM obligaciones WHERE id = $1',[Number(req.params.id)])).rows[0];
     exigir(row, 'Obligación no encontrada.', 404);
     exigir(row.estado === 'pendiente', 'Solo puedes modificar obligaciones pendientes.', 409);
+    req.revision = row.revision ?? 0;
+    if (req.body.revision !== undefined) {
+        exigir(String(req.body.revision) === String(req.revision), 'La deuda cambió. Actualiza la lista y revisa los datos.',409);
+    }
     return enrichObligacionWithSemaforo(row);
 }
 

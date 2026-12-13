@@ -15,6 +15,8 @@ if (process.env.DATABASE_URL) {
     assert.ok(['localhost','127.0.0.1'].includes(url.hostname) && /^\/cf_test_\d+$/.test(url.pathname));
     assert.ok(!url.searchParams.has('host') || url.searchParams.get('host').startsWith('/'));
 }
+process.env.SMTP_HOST = '';
+process.env.REPORTE_AUTOMATICO = 'false';
 process.env.DB_AUTO_MIGRATE = 'true';
 process.env.NEON_HTTP = 'false';
 const app = require('../src/server');
@@ -162,7 +164,7 @@ test('Identidad fiscal única en alta y edición, incluso entre solicitudes simu
     assert.equal((await api('obligaciones',{...factura,ruc_beneficiario:'20999999992'})).status,201);
     assert.equal((await api('obligaciones',{...factura,serie:'F002'})).status,201);
     assert.equal((await api('obligaciones',{...factura,serie:'B001',tipo_comprobante:'Boleta de Venta'})).status,201);
-    const busqueda = await api('obligaciones?q=f001-00001234');
+    const busqueda = await api('obligaciones?vista=periodo&q=f001-00001234');
     assert.equal((await busqueda.json()).total,2);
     assert.match(await (await api('dashboard/export/csv',null,gerente)).text(),/F001-00001234/);
     assert.equal((await api(ruta+'/anular',{motivo:'Error de digitación'})).status,200);
@@ -182,4 +184,107 @@ test('Numeración obligatoria y advertencia por razón social distinta', async (
     assert.equal((await aviso.json()).confirmar_razon_social,true);
     assert.equal((await api('obligaciones',{...distinta,confirmar_razon_social:true})).status,201);
     assert.equal((await api('obligaciones',{...distinta,confirmar_razon_social:true})).status,409);
+});
+
+test('Deudas visibles, periodo explícito, permisos y PDF', async () => {
+    const mes = hoy.slice(0,7);
+    const {mesRelativo} = require('../src/reportes');
+    const anterior = mesRelativo(mes,-1)+'-01';
+    const siguiente = mesRelativo(mes,1)+'-01';
+    for (const fecha of [anterior,hoy,siguiente]) {
+        const respuesta = await api('obligaciones',{...datos,descripcion:'Prueba de alcance',monto:251.99,
+            fecha_emision:anterior,fecha_vencimiento:fecha});
+        assert.equal(respuesta.status,201);
+    }
+    const listar = async ruta => (await (await api(ruta)).json()).obligaciones;
+    const vigentes = await listar('obligaciones');
+    assert(vigentes.every(o=>o.estado==='pendiente' && o.fecha_vencimiento.slice(0,7)<=mes));
+    assert.deepEqual(vigentes.filter(o=>o.descripcion==='Prueba de alcance').map(o=>o.fecha_vencimiento).sort(),[anterior,hoy]);
+    assert((await listar('obligaciones?vista=periodo')).some(o=>o.fecha_vencimiento===siguiente));
+    assert.equal((await listar('obligaciones?estado=pagado')).length,0);
+    assert.equal((await api('obligaciones?vista=invalida')).status,400);
+    for (const ruta of ['deudas/anual','deudas/mensual?mes='+mes]) assert.equal((await api(ruta)).status,403);
+    const {meses} = await (await api('deudas/anual',null,gerente)).json();
+    assert.equal(meses.length,12);
+    assert.equal(meses.at(-1).mes,mes);
+    assert(meses.at(-1).total >= meses.at(-1).saldo);
+    assert(meses.at(-1).pendientes.some(o=>o.concepto==='Prueba de alcance'));
+    const pdf = await api('deudas/mensual?mes='+mes,null,gerente);
+    assert.equal(pdf.status,200);
+    assert((await PDFDocument.load(await pdf.arrayBuffer())).getPageCount()>0);
+    for (const m of [siguiente.slice(0,7),'2025-13']) {
+        assert.equal((await api('deudas/mensual?mes='+m,null,gerente)).status,400);
+    }
+    assert.equal((await api('deudas/enviar',{mes},gerente)).status,503);
+    assert.equal((await api('deudas/simular',{id:1})).status,403);
+    assert.equal((await api('deudas/medios',{activos:[]},gerente,'PUT')).status,403);
+});
+
+test('Una entrega por dispositivo y día y un PDF por mes con transportes de prueba', async t=>{
+    const avisos = require('../src/avisos');
+    const correo = require('nodemailer');
+    const entregas = [], mensajes = [];
+    const push = await import('web-push');
+    const enviarPush = async (sub,data,opciones)=>{
+        const solicitud = push.generateRequestDetails(sub,data,opciones);
+        assert(solicitud.body.length>0);
+        entregas.push(JSON.parse(data));
+    };
+    t.mock.method(correo,'createTransport',()=>({sendMail:async mensaje=>{
+        mensajes.push(mensaje);
+        return {accepted:[mensaje.to],rejected:[]};
+    }}));
+    const sub = {endpoint:'https://fcm.googleapis.com/test',
+        keys:{auth:Buffer.alloc(16).toString('base64url'),p256dh:push.generateVAPIDKeys().publicKey}};
+    assert.equal((await api('deudas/dispositivo',{activo:true,suscripcion:{...sub,endpoint:'https://localhost/'}})).status,400);
+    const clave = avisos.claveDispositivo(sub);
+    await db.guardar(clave,sub);
+    Object.assign(process.env,{SMTP_HOST:'test.invalid',SMTP_USER:'prueba',SMTP_PASS:'prueba',
+        SMTP_FROM:'test@example.org',REPORTE_EMAIL:'test@example.org',REPORTE_AUTOMATICO:'true'});
+    try {
+        await Promise.all([avisos.revisar(enviarPush),avisos.revisar(enviarPush)]);
+        assert.equal(entregas.length,1);
+        assert.equal(entregas[0].hoy,hoy);
+        assert(entregas[0].cantidad>0);
+        assert.equal(mensajes.length,1);
+        assert.equal(mensajes[0].attachments[0].content.toString('ascii',0,5),'%PDF-');
+        assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,200);
+        assert.deepEqual(await db.preferencias('push:'),{});
+    } finally {
+        process.env.SMTP_HOST='';
+        process.env.REPORTE_AUTOMATICO='false';
+    }
+});
+
+test('Un comprobante admite varios conceptos y mantiene una sola deuda con total exacto', async () => {
+    const detalles = [{descripcion:'Papel A4',cantidad:3,precio:'0.10'},{descripcion:'Tóner',cantidad:2,precio:12.15}];
+    const factura = {...datos, categoria:'proveedores',tipo_comprobante:'Boleta de Venta',serie:'B079',
+        numero:'187',monto:'24.60',detalles};
+    for (const cambio of [{monto:24.61},{detalles:null},{detalles:[null]},{categoria:'prestamo'},
+        ...[{cantidad:0},{cantidad:1.5},{precio:'0.101'},{precio:'-0.10'},{descripcion:'<img>'}]
+            .map(valor=>({detalles:[{...detalles[0],...valor},detalles[1]]}))]) {
+        assert.equal((await api('obligaciones',{...factura,...cambio})).status,400);
+    }
+    const alta = await api('obligaciones',factura);
+    assert.equal(alta.status,201);
+    const {obligacion:o} = await alta.json();
+    assert.equal(o.monto,24.60);
+    assert.equal(o.detalles.length,2);
+    assert.equal((await api('obligaciones',{...factura,numero:'00000187',descripcion:'Otro concepto'})).status,409);
+    const ruta='obligaciones/'+o.id;
+    const cambio={...factura,detalles:[detalles[1]],monto:24.30,revision:o.revision};
+    assert.equal((await api(ruta,cambio,gerente,'PUT')).status,403);
+    assert.equal((await api(ruta,cambio,asistente,'PUT')).status,200);
+    assert.equal((await api(ruta,cambio,asistente,'PUT')).status,409);
+    assert.equal((await pagar(o.id,'991177',png,'viejo.png',{revision:'0'})).status,409);
+    const lista = (await (await api('obligaciones?q=T%C3%B3ner')).json()).obligaciones;
+    assert.equal(lista.length,1);
+    assert.deepEqual(lista[0].detalles,[detalles[1]]);
+    const {meses} = await (await api('deudas/anual',null,gerente)).json();
+    assert.deepEqual(meses.at(-1).pendientes.find(d=>d.id===o.id).detalles,[detalles[1]]);
+    const foto = await sharp({create:{width:44,height:52,channels:3,background:'purple'}}).png().toBuffer();
+    assert.equal((await pagar(o.id,'991177',foto,'nuevo.png',{revision:'1'})).status,200);
+    assert.equal((await (await api('obligaciones?q=T%C3%B3ner')).json()).total,0);
+    const pdf = await api('deudas/mensual?mes='+hoy.slice(0,7),null,gerente);
+    assert.equal(pdf.status,200);
 });

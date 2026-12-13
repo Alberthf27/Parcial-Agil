@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS obligaciones (
 
 -- Actualizar también instalaciones creadas con el esquema anterior.
 ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS detalles JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(detalles) = 'array'),
+    ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS tipo_comprobante VARCHAR(50) DEFAULT 'Factura Electrónica',
     ADD COLUMN IF NOT EXISTS ruc_beneficiario VARCHAR(20),
     ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR(50) DEFAULT 'Transferencia Bancaria',
@@ -90,5 +92,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS compromiso_sin_numero_unico
     ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento)
     WHERE estado <> 'anulado' AND serie IS NULL;
 DROP INDEX IF EXISTS compromiso_unico;
+CREATE TABLE IF NOT EXISTS preferencias (
+    clave TEXT PRIMARY KEY,
+    valor JSONB NOT NULL
+);
 END;
 $schema$;

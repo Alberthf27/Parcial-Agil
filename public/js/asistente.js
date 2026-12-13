@@ -66,13 +66,18 @@ window.AsistenteModule = {
     ITEMS_POR_PAGINA: 15,
 
     init: async () => {
-        const hoy = new Date(horaLima().slice(0,10) + "T12:00:00");
+
+        AsistenteModule.paginaActual = 1;
+        document.getElementById('buscador-asistente').value = '';
+        document.getElementById('filtro-categoria-asistente').value = 'todas';
         const selMes = document.getElementById('filtro-mes-asistente');
         const selAnio = document.getElementById('filtro-anio-asistente');
         configurarPeriodo(selAnio, selMes, false);
-        if (selMes) selMes.value = (hoy.getMonth() + 1).toString();
-        if (selAnio) selAnio.value = hoy.getFullYear().toString();
+        selMes.value = selAnio.value = 'todos';
+        document.getElementById('vista-deudas').value = 'actual';
+        document.getElementById('filtro-estado-asistente').value = 'todos';
 
+        document.getElementById('btn-open-modal-crear').classList.toggle('hidden', AUTH.isGerente());
         AsistenteModule.bindEvents();
         await AsistenteModule.cargarObligaciones();
     },
@@ -137,10 +142,20 @@ window.AsistenteModule = {
             AsistenteModule.cargarObligaciones();
         };
 
-        if (filtroMes) filtroMes.onchange = resetYcargar;
-        if (filtroAnio) filtroAnio.onchange = resetYcargar;
+        const vista = document.getElementById('vista-deudas');
+        vista.onchange = () => {
+            filtroMes.value = filtroAnio.value = filtroEst.value = 'todos';
+            resetYcargar();
+        };
+        filtroMes.onchange = filtroAnio.onchange = () => {
+            vista.value = 'periodo';
+            resetYcargar();
+        };
         if (filtroCat) filtroCat.onchange = resetYcargar;
-        if (filtroEst) filtroEst.onchange = resetYcargar;
+        filtroEst.onchange = () => {
+            if (filtroEst.value === 'anulado') vista.value = 'periodo';
+            resetYcargar();
+        };
         if (btnRefresh) btnRefresh.onclick = resetYcargar;
 
         if (buscador) {
@@ -302,9 +317,9 @@ window.AsistenteModule = {
         }
 
         if (btnOpenCrear) {
-            btnOpenCrear.classList.toggle('hidden', AUTH.isGerente());
             btnOpenCrear.onclick = () => {
                 formCrear.reset();
+                Desglose.crear.abrir();
                 mostrarIdentidad('crear', selectorTipo.value);
                 const hoyStr = horaLima().slice(0,10);
                 inputEmision.max = hoyStr;
@@ -388,6 +403,7 @@ window.AsistenteModule = {
                 if (identidad.error) return mostrarAvisoCrear(identidad.error, 'error');
                 try {
                     const res = await API.crearObligacion({
+                        detalles:Desglose.crear.leer(),
                         ...identidad,
                         categoria,
                         tipo_comprobante,
@@ -491,6 +507,7 @@ window.AsistenteModule = {
                 }
 
                 const formData = new FormData();
+                formData.append('revision',formPagar.dataset.revision);
                 formData.append('fecha_pago', fecha_pago);
                 formData.append('hora_pago', hora_pago);
                 formData.append('nro_operacion', nro_operacion);
@@ -573,6 +590,7 @@ window.AsistenteModule = {
                 if (identidad.error) return window.Toast.error(identidad.error);
                 try {
                     const res = await API.editarObligacion(id, {
+                        detalles:Desglose.editar.leer(), revision:formEditar.dataset.revision,
                         ...identidad,
                         categoria,
                         descripcion,
@@ -608,7 +626,7 @@ window.AsistenteModule = {
                 const motivo = document.getElementById('anular-motivo').value.trim();
 
                 try {
-                    const res = await API.anularObligacion(id, motivo);
+                    const res = await API.anularObligacion(id, motivo, formAnular.dataset.revision);
                     if (res.ok) {
                         modalAnular.classList.add('hidden');
                         window.Toast.info('Obligación anulada y retirada de los pasivos exigibles.');
@@ -623,7 +641,9 @@ window.AsistenteModule = {
         }
     },
 
+    solicitud: 0,
     cargarObligaciones: async () => {
+        const turno = ++AsistenteModule.solicitud;
         const filtroMes = document.getElementById('filtro-mes-asistente');
         const filtroAnio = document.getElementById('filtro-anio-asistente');
         const filtroCat = document.getElementById('filtro-categoria-asistente');
@@ -638,6 +658,7 @@ window.AsistenteModule = {
 
         try {
             const res = await API.getObligaciones({
+                vista: document.getElementById('vista-deudas').value,
                 mes: mesVal,
                 anio: anioVal,
                 categoria: catVal,
@@ -645,6 +666,7 @@ window.AsistenteModule = {
                 q
             });
 
+            if (turno !== AsistenteModule.solicitud) return;
             if (!res.ok) return window.Toast.error(res.mensaje);
             AsistenteModule.obligaciones = res.obligaciones || [];
             AsistenteModule.renderTabla();
@@ -659,12 +681,11 @@ window.AsistenteModule = {
         let vencidos = 0;
         let porVencer = 0;
         let programados = 0;
-        let pagados = 0;
+
 
         AsistenteModule.obligaciones.forEach(o => {
             if (o.estado === 'anulado') return;
-            if (o.estado === 'pagado') pagados++;
-            else if (o.semaforo.codigo === 'vencido') vencidos++;
+            if (o.semaforo.codigo === 'vencido') vencidos++;
             else if (o.semaforo.codigo === 'por_vencer') porVencer++;
             else programados++;
         });
@@ -672,7 +693,7 @@ window.AsistenteModule = {
         document.getElementById('asistente-count-vencidos').textContent = vencidos;
         document.getElementById('asistente-count-porvencer').textContent = porVencer;
         document.getElementById('asistente-count-programados').textContent = programados;
-        document.getElementById('asistente-count-pagados').textContent = pagados;
+        document.getElementById('asistente-count-pendientes').textContent = vencidos + porVencer + programados;
     },
 
     renderTabla: () => {
@@ -719,7 +740,7 @@ window.AsistenteModule = {
         itemsPagina.forEach(item => {
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50 transition-subtle border-b border-slate-100 cursor-pointer';
-            tr.onclick = () => AsistenteModule.abrirDetalle(item.id);
+            tr.onclick = () => AsistenteModule.abrirDetalle(item);
 
             // Etiquetas sólidas de alto contraste con iconos simbólicos y texto descriptivo
             let semaforoHtml = '';
@@ -811,6 +832,8 @@ window.AsistenteModule = {
         document.getElementById('editar-beneficiario').value = item.beneficiario;
         document.getElementById('editar-ruc').value = item.ruc_beneficiario || '';
         document.getElementById('editar-monto').value = item.monto;
+        document.getElementById('form-editar-obligacion').dataset.revision = item.revision;
+        Desglose.editar.abrir(item.detalles);
         document.getElementById('editar-emision').value = item.fecha_emision;
         document.getElementById('editar-vencimiento').value = item.fecha_vencimiento;
 
@@ -828,8 +851,7 @@ window.AsistenteModule = {
         if (window.lucide) window.lucide.createIcons();
     },
 
-    abrirDetalle: (id) => {
-        const item = AsistenteModule.obligaciones.find(o => o.id === id);
+    abrirDetalle: (item) => {
         if (!item) return;
 
         const modal = document.getElementById('modal-detalle-obligacion');
@@ -850,6 +872,7 @@ window.AsistenteModule = {
         document.getElementById('detalle-semaforo-tiempo').textContent = item.semaforo ? (item.semaforo.detalle_tiempo || item.semaforo.etiqueta) : '';
         document.getElementById('detalle-monto').textContent = `S/ ${(item.monto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         document.getElementById('detalle-concepto').textContent = item.descripcion;
+        Desglose.mostrar(document.getElementById('detalle-lineas'),item.detalles);
         document.getElementById('detalle-tipo-comprobante').textContent = [item.tipo_comprobante, Documento.etiqueta(item)].filter(Boolean).join(' · ');
         document.getElementById('detalle-beneficiario').textContent = item.beneficiario;
         document.getElementById('detalle-ruc').textContent = item.ruc_beneficiario || 'No especificado (S/N)';
@@ -899,6 +922,9 @@ window.AsistenteModule = {
 
         const ahora = horaLima();
         document.getElementById('pagar-id').value = item.id;
+        document.getElementById('form-pagar-obligacion').dataset.revision = item.revision;
+        Desglose.mostrar(document.getElementById('pagar-lineas'),item.detalles);
+        Deudas.proveedor(item);
         document.getElementById('pagar-desc-resumen').textContent = [item.descripcion, Documento.etiqueta(item)].filter(Boolean).join(' · ');
         document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         document.getElementById('pagar-monto-resumen').textContent = `S/ ${item.monto.toFixed(2)}`;
@@ -928,6 +954,7 @@ window.AsistenteModule = {
         if (!item) return;
 
         document.getElementById('anular-id').value = item.id;
+        document.getElementById('form-anular-obligacion').dataset.revision = item.revision;
         document.getElementById('anular-concepto-resumen').textContent = `${item.descripcion} — S/ ${item.monto.toFixed(2)} (${item.beneficiario})`;
         document.getElementById('anular-motivo').value = '';
 

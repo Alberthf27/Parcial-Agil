@@ -30,6 +30,7 @@ function ahoraPeru() {
 function filtros(req, res, next) {
     const { mes, anio, categoria, estado, q } = req.query;
     if (Object.values(req.query).some(v => typeof v !== 'string') ||
+        (req.query.vista !== undefined && !['actual','periodo'].includes(req.query.vista)) ||
         (mes !== undefined && !/^(0?[1-9]|1[0-2])$/.test(mes)) ||
         (anio !== undefined && !/^20(2\d|3[0-5])$/.test(anio)) ||
         (categoria !== undefined && ![...categorias, 'todas'].includes(categoria)) ||
@@ -51,6 +52,25 @@ function decimal(v) {
     return ['number','string'].includes(typeof v) && /^\d{1,10}(\.\d{1,2})?$/.test(String(v));
 }
 
+function validarDetalles(filas, categoria, monto) {
+    exigir(Array.isArray(filas) && filas.length <= 100, 'Ingresa como máximo 100 detalles por comprobante.');
+    if (!filas.length) return [];
+    exigir(['servicio','proveedores'].includes(categoria), 'El desglose solo aplica a servicios y proveedores.');
+    let suma = 0;
+    const detalles = filas.map((fila,i) => {
+        const campo = 'Detalle ' + (i+1);
+        const descripcion = texto(fila?.descripcion, campo, 1, 120);
+        const {cantidad, precio} = fila;
+        const importe = Documento.subtotal(cantidad, precio);
+        exigir(Number.isInteger(cantidad) && decimal(precio) && importe !== null,
+            campo + ' requiere cantidad entera positiva y precio positivo con hasta dos decimales.');
+        suma += importe;
+        return {descripcion, cantidad, precio:Number(precio)};
+    });
+    exigir(suma === Math.round(Number(monto)*100), 'El monto debe coincidir con la suma del desglose.');
+    return detalles;
+}
+
 function obligaciones(body, anterior) {
     const {categoria, fecha_emision: emision, fecha_vencimiento: vence, monto, ruc_beneficiario: doc} = body;
     const tipo = anterior?.tipo_comprobante ?? body.tipo_comprobante ?? 'Factura Electrónica';
@@ -63,6 +83,7 @@ function obligaciones(body, anterior) {
     exigir(!identidad.error, identidad.error);
     exigir(!identidad.serie || !body.generar_cuotas, 'Usa Liquidación de Crédito para generar un cronograma.');
     exigir(decimal(monto) && Number(monto) > 0, 'Monto positivo obligatorio con máximo dos decimales.');
+    const detalles = validarDetalles(body.detalles === undefined ? anterior?.detalles ?? [] : body.detalles, categoria, monto);
     const hoy = ahoraPeru().slice(0, 10);
     exigir(fecha(emision) && fecha(vence) && emision <= hoy && vence >= emision,
         'Revisa las fechas (2020 a 2035). La emisión no puede ser futura ni posterior al vencimiento.');
@@ -93,7 +114,7 @@ function obligaciones(body, anterior) {
         const concepto = descripcion + (extra ? ' (' + extra + ')' : '');
         exigir(fecha(fechaCuota) && concepto.length <= 255, 'La cuota supera 2035 o el concepto es demasiado largo.');
         const centimos = Math.floor(total / n) + (i < total % n ? 1 : 0);
-        return {...identidad, categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
+        return {...identidad, detalles, categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
             monto:centimos/100, fecha_emision:emision, fecha_vencimiento:fechaCuota, cuota_info:etiqueta};
     });
 }

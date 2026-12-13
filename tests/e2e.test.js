@@ -134,6 +134,38 @@ async function runTestSuite() {
     await page.locator('#modal-crear-obligacion .btn-close-modal').first().click();
   });
 
+  await test('DEUDAS: varios productos en una sola factura, edición y ficha', async () => {
+    await page.click('#btn-open-modal-crear');
+    await page.selectOption('#crear-categoria','proveedores');
+    await page.fill('#crear-beneficiario',nombreFactura);
+    await page.fill('#crear-ruc',rucFactura);
+    await page.fill('#crear-serie','F020');
+    await page.fill('#crear-numero','91');
+    await page.fill('#crear-descripcion','Artículos de oficina');
+    for (const [nombre,cantidad,precio] of [['Resma A4','5','15,00'],['Tóner','2','120.10']]) {
+      await page.click('#crear-desglose > div > button');
+      const linea=page.locator('#crear-desglose .linea-comprobante').last();
+      await linea.locator('.producto').fill(nombre);
+      await linea.locator('.cantidad').fill(cantidad);
+      await linea.locator('.precio').fill(precio);
+    }
+    assert.equal(await page.inputValue('#crear-monto'),'315.20');
+    assert(!(await page.isEditable('#crear-monto')));
+    await page.click('#form-crear-obligacion button[type=submit]');
+    const fila=page.locator('#tabla-obligaciones-asistente tr').filter({hasText:nombreFactura}).filter({hasText:'Artículos de oficina'});
+    await fila.locator('[title="Editar obligación"]').click();
+    assert.equal(await page.locator('#editar-desglose .producto').count(),2);
+    await page.locator('#editar-desglose .linea-comprobante button').first().click();
+    assert.equal(await page.inputValue('#editar-monto'),'240.20');
+    const actualizado = page.waitForResponse(r=>r.url().includes('/api/obligaciones?') && r.request().method()==='GET');
+    await page.click('#form-editar-obligacion button[type=submit]');
+    await actualizado;
+    await fila.filter({hasText:'240.20'}).click();
+    await page.click('#detalle-lineas summary');
+    assert((await page.innerText('#detalle-lineas')).includes('Tóner'));
+    await page.click('#modal-detalle-obligacion .btn-close-modal');
+  });
+
   // TEST 5: Buscador en tiempo real
   await test('Filtros: Buscador en tiempo real por texto', async () => {
     await page.selectOption('#filtro-mes-asistente', 'todos');
@@ -169,18 +201,28 @@ async function runTestSuite() {
     assert(totalRiesgo.startsWith('S/'), 'KPI 4 Riesgo de Mora debe ser un monto en PEN');
   });
 
-  // TEST 7: Auditoría de comprobante
-  await test('HU-06: Visor modal de comprobante auditado', async () => {
-    await page.selectOption('#filtro-mes-gerente', 'todos');
-    await page.selectOption('#filtro-anio-gerente', 'todos');
-    await page.locator('#tabla-obligaciones-gerente button[onclick*="abrirVisorComprobante"]').first().click();
-    await page.waitForSelector('#modal-visor-comprobante:not(.hidden)');
-    const titulo = await page.textContent('#visor-titulo');
-    assert(titulo.includes('Auditoría'), 'El visor debe abrirse con el título de auditoría');
-    const voucher = await page.request.get(new URL(await page.getAttribute('#visor-descargar', 'href'), BASE_URL).href);
-    assert(voucher.ok() && /^(image\/|application\/pdf)/.test(voucher.headers()['content-type']));
-    await page.click('#modal-visor-comprobante button.btn-close-modal >> nth=0');
-    await page.waitForSelector('#modal-visor-comprobante', { state: 'hidden' });
+  await test('DEUDAS: el gerente consulta el desglose desde su propio panel', async () => {
+    await page.fill('#buscador-gerente','Tóner');
+    const fila = page.locator('#tabla-obligaciones-gerente tr').filter({hasText:nombreFactura});
+    await fila.filter({hasText:'Artículos de oficina'}).getByText('Ver ficha').click();
+    await page.click('#detalle-lineas summary');
+    assert((await page.innerText('#detalle-lineas')).includes('Tóner'));
+    assert((await page.innerText('#detalle-monto')).includes('240.20'));
+    await page.click('#modal-detalle-obligacion .btn-close-modal');
+    await page.fill('#buscador-gerente','');
+  });
+
+  await test('DEUDAS: gráfico, detalle por mes y PDF del gerente', async () => {
+    await page.click('#ver-anual');
+    await page.waitForSelector('#anual[open]');
+    const botones = page.locator('#barras button');
+    assert.equal(await botones.count(),12);
+    await botones.first().click();
+    assert.equal(await botones.first().getAttribute('aria-pressed'),'true');
+    assert((await page.textContent('#mes-detalle')).includes((await botones.first().getAttribute('aria-label')).slice(0,7)));
+    await page.click('#anual form button');
+    const pdf = await page.request.get(new URL(await page.getAttribute('#abrir-pdf','href'),BASE_URL).href);
+    assert(pdf.ok() && (await pdf.body()).toString('ascii',0,5)==='%PDF-');
   });
 
   // TEST 8: Apertura de Ficha Técnica Detallada de Obligación
