@@ -1,9 +1,11 @@
+const crypto = require('node:crypto');
 const Documento = require('../public/js/documento');
 const categorias = ['servicio', 'impuesto', 'proveedores', 'prestamo'];
 const tipos = ['Factura Electrónica', 'Recibo por Honorarios', 'Recibo Servicios Públicos',
     'Declaración Jurada PDT', 'Liquidación de Crédito', 'Boleta de Venta', 'Cronograma Bancario'];
 const metodos = ['Transferencia Bancaria', 'Yape / Plin', 'Depósito en Cuenta',
     'Tarjeta de Débito/Crédito', 'Cheque de Gerencia', 'Efectivo'];
+const frecuencias = { mensual: 1, bimestral: 2, trimestral: 3 };
 
 function exigir(condicion, mensaje, status = 400) {
     if (!condicion) throw Object.assign(new Error(mensaje), { estadoHttp: status });
@@ -22,6 +24,72 @@ function fecha(s) {
         Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 }
 
+function sumarMeses(fechaIso, mesesSumar) {
+    const [y, m, d] = fechaIso.split('-').map(Number);
+    const base = new Date(Date.UTC(y, (m - 1) + mesesSumar, 1));
+    const ty = base.getUTCFullYear();
+    const tm = base.getUTCMonth();
+    const ultimoDia = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(ty, tm, Math.min(d, ultimoDia))).toISOString().slice(0, 10);
+}
+
+function validarRucSunat(ruc) {
+    if (typeof ruc !== 'string' || !/^(10|15|16|17|20)\d{9}$/.test(ruc)) return false;
+    const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    let suma = 0;
+    for (let i = 0; i < 10; i++) suma += Number(ruc[i]) * pesos[i];
+    const verificador = (11 - (suma % 11)) % 10;
+    return Number(ruc[10]) === verificador;
+}
+
+function proveedor(body) {
+    exigir(body && typeof body === 'object', 'Datos de proveedor inválidos.');
+    const ruc = String(body.ruc || '').trim();
+    exigir(validarRucSunat(ruc), 'RUC inválido. Debe tener 11 dígitos, prefijo SUNAT (10, 15, 16, 17 o 20) y dígito verificador correcto.');
+    const razon_social = texto(body.razon_social, 'La razón social', 2, 150);
+
+    const nombreComRaw = typeof body.nombre_comercial === 'string' ? body.nombre_comercial.trim() : '';
+    const nombre_comercial = nombreComRaw ? texto(nombreComRaw, 'El nombre comercial', 2, 150) : null;
+
+    const correoRaw = typeof body.correo === 'string' ? body.correo.trim() : '';
+    if (correoRaw) {
+        exigir(correoRaw.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoRaw), 'Correo de proveedor inválido.');
+    }
+    const correo = correoRaw || null;
+
+    const telRaw = typeof body.telefono === 'string' ? body.telefono.trim() : '';
+    if (telRaw) {
+        exigir(telRaw.length >= 6 && telRaw.length <= 30 && /^[\d +()\-]+$/.test(telRaw), 'Teléfono inválido.');
+    }
+    const telefono = telRaw || null;
+
+    const bancoRaw = typeof body.banco === 'string' ? body.banco.trim() : '';
+    if (bancoRaw) {
+        exigir(bancoRaw.length >= 2 && bancoRaw.length <= 80 && !/[<>]/.test(bancoRaw), 'Nombre de banco inválido.');
+    }
+    const banco = bancoRaw || null;
+
+    const ctaRaw = typeof body.numero_cuenta === 'string' ? body.numero_cuenta.trim() : '';
+    if (ctaRaw) {
+        exigir(ctaRaw.length >= 4 && ctaRaw.length <= 40 && /^[A-Za-z0-9\- ]+$/.test(ctaRaw), 'Número de cuenta inválido.');
+    }
+    const numero_cuenta = ctaRaw || null;
+
+    const cciRaw = typeof body.cci === 'string' ? body.cci.replace(/[\s\-]/g, '').trim() : '';
+    if (cciRaw) {
+        exigir(/^\d{20}$/.test(cciRaw), 'El CCI debe tener exactamente 20 dígitos numéricos.');
+    }
+    const cci = cciRaw || null;
+
+    const refRaw = typeof body.codigo_pago_referencia === 'string' ? body.codigo_pago_referencia.trim() : '';
+    if (refRaw) {
+        exigir(refRaw.length <= 60 && /^[A-Za-z0-9 ._\-/]+$/.test(refRaw), 'Código de pago / referencia inválido.');
+    }
+    const codigo_pago_referencia = refRaw || null;
+
+    return { ruc, razon_social, nombre_comercial, correo, telefono, banco, numero_cuenta, cci, codigo_pago_referencia };
+}
+
 // Perú mantiene UTC-5 todo el año.
 function ahoraPeru() {
     return new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16);
@@ -30,7 +98,7 @@ function ahoraPeru() {
 function filtros(req, res, next) {
     const { mes, anio, categoria, estado, q } = req.query;
     if (Object.values(req.query).some(v => typeof v !== 'string') ||
-        (req.query.vista !== undefined && !['actual','periodo','emision'].includes(req.query.vista)) ||
+        (req.query.vista !== undefined && !['actual','periodo','emision','futuras'].includes(req.query.vista)) ||
         (mes !== undefined && !/^(0?[1-9]|1[0-2])$/.test(mes)) ||
         (anio !== undefined && !/^20(2\d|3[0-5])$/.test(anio)) ||
         (categoria !== undefined && ![...categorias, 'todas'].includes(categoria)) ||
@@ -77,10 +145,32 @@ function obligaciones(body, anterior) {
     exigir(categorias.includes(categoria) && tipos.includes(tipo), 'Categoría o tipo de comprobante inválido.');
     const descripcion = texto(body.descripcion, 'El concepto', 3, 255);
     const beneficiario = texto(body.beneficiario, 'El beneficiario', 2, 150);
-    exigir(typeof doc === 'string' && /^(?:\d{8}|(?:10|15|17|20)\d{9})$/.test(doc) && !/^0+$/.test(doc),
-        'Ingresa un DNI de 8 dígitos o un RUC de 11 con prefijo 10, 15, 17 o 20.');
-    const identidad = Documento.validar(tipo, doc, body.serie, body.numero);
-    exigir(!identidad.error, identidad.error);
+    exigir(typeof doc === 'string' && /^(?:\d{8}|(?:10|15|16|17|20)\d{9})$/.test(doc) && !/^0+$/.test(doc),
+        'Ingresa un DNI de 8 dígitos o un RUC de 11 con prefijo 10, 15, 16, 17 o 20.');
+
+    const tipoProg = anterior ? (anterior.tipo_programacion || 'unico') : (body.tipo_programacion || 'unico');
+    exigir(['unico', 'recurrente'].includes(tipoProg), 'Tipo de programación inválido (usa unico o recurrente).');
+    const esRecurrente = !anterior && tipoProg === 'recurrente';
+
+    let proveedorId = anterior ? (anterior.proveedor_id ?? null) : null;
+    if (body.proveedor_id !== undefined && body.proveedor_id !== null && body.proveedor_id !== '') {
+        const pid = Number(body.proveedor_id);
+        exigir(Number.isSafeInteger(pid) && pid > 0, 'Identificador de proveedor inválido.');
+        proveedorId = pid;
+    } else if (body.proveedor_id === null || body.proveedor_id === '') {
+        proveedorId = null;
+    }
+
+    const tieneSerieONum = (body.serie != null && String(body.serie).trim() !== '') ||
+        (body.numero != null && String(body.numero).trim() !== '');
+    let identidad;
+    if (esRecurrente && Documento.numerado(tipo) && !tieneSerieONum) {
+        identidad = { serie: null, numero: null };
+    } else {
+        identidad = Documento.validar(tipo, doc, body.serie, body.numero);
+        exigir(!identidad.error, identidad.error);
+    }
+
     exigir(!identidad.serie || !body.generar_cuotas, 'Usa Liquidación de Crédito para generar un cronograma.');
     exigir(decimal(monto) && Number(monto) > 0, 'Monto positivo obligatorio con máximo dos decimales.');
     const detalles = validarDetalles(body.detalles === undefined ? anterior?.detalles ?? [] : body.detalles, categoria, monto);
@@ -90,6 +180,43 @@ function obligaciones(body, anterior) {
     if (anterior) exigir(emision === anterior.fecha_emision, 'La fecha de emisión es inmutable.');
 
     const auto = body.generar_cuotas ?? false;
+    exigir(!(esRecurrente && auto), 'No puedes combinar programación recurrente con cuotas de préstamo.');
+
+    if (esRecurrente) {
+        const frecuencia = String(body.frecuencia || '').trim().toLowerCase();
+        const salto = frecuencias[frecuencia];
+        exigir(Boolean(salto), 'Frecuencia inválida. Usa mensual, bimestral o trimestral.');
+        const periodos = Number(body.cantidad_periodos);
+        exigir(Number.isInteger(periodos) && periodos >= 2 && periodos <= 12, 'La cantidad de periodos debe ser un entero entre 2 y 12.');
+        const recurrenciaId = 'REC-' + crypto.randomUUID().slice(0, 12).toUpperCase();
+        const importePeriodo = Math.round(Number(monto) * 100) / 100;
+
+        return Array.from({ length: periodos }, (_, i) => {
+            const offset = i * salto;
+            const fechaEmis = offset === 0 ? emision : sumarMeses(emision, offset);
+            const fechaVenc = offset === 0 ? vence : sumarMeses(vence, offset);
+            exigir(fecha(fechaEmis) && fecha(fechaVenc), 'Alguna cuota recurrente supera el rango de años permitido (2020-2035).');
+            const etiqueta = `Recurrente ${i + 1} de ${periodos}`;
+            const docCuota = i === 0 ? identidad : { serie: null, numero: null };
+            return {
+                ...docCuota,
+                detalles,
+                categoria,
+                tipo_comprobante: tipo,
+                descripcion,
+                beneficiario,
+                ruc_beneficiario: doc,
+                proveedor_id: proveedorId,
+                tipo_programacion: 'recurrente',
+                recurrencia_id: recurrenciaId,
+                monto: importePeriodo,
+                fecha_emision: fechaEmis,
+                fecha_vencimiento: fechaVenc,
+                cuota_info: etiqueta
+            };
+        });
+    }
+
     const tasa = body.tasa_interes ?? 0;
     const tipoInteres = body.tipo_interes ?? 'simple';
     exigir(['simple', 'compuesto'].includes(tipoInteres), 'Tipo de interés inválido (usa simple o compuesto).');
@@ -100,8 +227,10 @@ function obligaciones(body, anterior) {
     exigir(body.cuota_info == null || typeof body.cuota_info === 'string', 'Cuota inválida.');
     const cuota = body.cuota_info || null;
     if (cuota !== null) {
+        const esEtiquetaRec = anterior?.tipo_programacion === 'recurrente' && /^Recurrente \d{1,2} de \d{1,2}$/.test(cuota);
         const m = typeof cuota === 'string' && /^(?:cuota )?(\d{1,3})(?: de |\/)(\d{1,3})$/i.exec(cuota);
-        exigir(categoria === 'prestamo' && m && +m[1] > 0 && +m[1] <= +m[2], 'Cuota inválida. Ejemplo válido: Cuota 2 de 12.');
+        exigir(esEtiquetaRec || (categoria === 'prestamo' && m && +m[1] > 0 && +m[1] <= +m[2]),
+            'Cuota inválida. Ejemplo válido: Cuota 2 de 12.');
     }
     const capital = Math.round(Number(monto) * 100);
     let total;
@@ -129,6 +258,7 @@ function obligaciones(body, anterior) {
         exigir(fecha(fechaCuota) && concepto.length <= 255, 'La cuota supera 2035 o el concepto es demasiado largo.');
         const centimos = Math.floor(total / n) + (i < total % n ? 1 : 0);
         return {...identidad, detalles, categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
+            proveedor_id: proveedorId, tipo_programacion: tipoProg, recurrencia_id: anterior?.recurrencia_id ?? null,
             monto:centimos/100, fecha_emision:emision, fecha_vencimiento:fechaCuota, cuota_info:etiqueta};
     });
 }
@@ -142,4 +272,4 @@ function pago(body, item) {
         /^([01]\d|2[0-3]):[0-5]\d$/.test(hora) && dia+'T'+hora <= ahora,
         'Fecha u hora de pago inválida. No se admite un pago futuro ni anterior a la emisión.');
 }
-module.exports = { exigir, texto, filtros, obligaciones, pago, ahoraPeru };
+module.exports = { exigir, texto, filtros, obligaciones, pago, ahoraPeru, validarRucSunat, proveedor, sumarMeses };

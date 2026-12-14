@@ -10,8 +10,8 @@ function validarDocIdentidad(doc) {
     if (!/^\d+$/.test(limpio)) return { valido: false, mensaje: 'El RUC o DNI debe contener únicamente dígitos numéricos.' };
     if (limpio.length === 8) return { valido: true, tipo: 'DNI' };
     if (limpio.length === 11) {
-        if (!/^(10|15|17|20)\d{9}$/.test(limpio)) {
-            return { valido: false, mensaje: 'RUC inválido. Los RUC de personas o empresas en Perú deben iniciar con 10, 15, 17 o 20.' };
+        if (!/^(10|15|16|17|20)\d{9}$/.test(limpio)) {
+            return { valido: false, mensaje: 'RUC inválido. Los RUC en Perú deben iniciar con 10, 15, 16, 17 o 20.' };
         }
         return { valido: true, tipo: 'RUC' };
     }
@@ -24,15 +24,24 @@ function validarAnioCoherente(fechaStr) {
     return !isNaN(y) && y >= 2020 && y <= 2035;
 }
 
+function esModoRecurrenteCrear() {
+    const recRadio = document.getElementById('crear-prog-recurrente');
+    const cat = document.getElementById('crear-categoria')?.value;
+    return Boolean(recRadio && recRadio.checked && cat !== 'prestamo');
+}
+
 function mostrarIdentidad(modo, tipo, item = {}) {
     const visible = Documento.numerado(tipo);
     const grupo = document.getElementById(modo + '-identidad');
+    const opcional = modo === 'crear' && esModoRecurrenteCrear();
     grupo.classList.toggle('hidden', !visible);
     for (const campo of ['serie','numero']) {
         const input = document.getElementById(modo + '-' + campo);
         input.disabled = !visible;
-        input.required = visible;
-        input.value = item[campo] || '';
+        input.required = visible && !opcional;
+        if (item[campo] !== undefined || Object.keys(item).length === 0) {
+            input.value = item[campo] || '';
+        }
     }
     document.getElementById(modo + '-serie').placeholder =
         tipo === 'Boleta de Venta' ? 'B001' : tipo === 'Recibo por Honorarios' ? 'E001' : 'F001';
@@ -42,6 +51,10 @@ function mostrarIdentidad(modo, tipo, item = {}) {
 function leerIdentidad(modo, tipo, ruc) {
     const grupo = document.getElementById(modo + '-identidad');
     const [serie, numero] = grupo.querySelectorAll('input');
+    const opcional = modo === 'crear' && esModoRecurrenteCrear();
+    if (opcional && !serie.value.trim() && !numero.value.trim()) {
+        return { serie: null, numero: null, confirmar_razon_social: document.getElementById(modo + '-confirmar-ruc').checked };
+    }
     const identidad = Documento.validar(tipo, ruc, serie.disabled ? null : serie.value,
         numero.disabled ? null : numero.value);
     return {...identidad, confirmar_razon_social:document.getElementById(modo + '-confirmar-ruc').checked};
@@ -322,18 +335,103 @@ window.AsistenteModule = {
         }
 
         const selectorTipo = document.getElementById('crear-tipo-comprobante');
+        const containerProv = document.getElementById('container-crear-proveedor');
+        const selectProv = document.getElementById('crear-proveedor-id');
+        const containerProg = document.getElementById('container-programacion');
+        const radioProgUnico = document.getElementById('crear-prog-unico');
+        const radioProgRec = document.getElementById('crear-prog-recurrente');
+        const containerRec = document.getElementById('container-recurrente');
+        const selectFrecuencia = document.getElementById('crear-frecuencia');
+        const inputPeriodos = document.getElementById('crear-periodos');
+        const previewRec = document.getElementById('crear-recurrente-preview');
+
+        let proveedoresActivosCrear = [];
+
+        const cargarProveedoresSelect = async () => {
+            if (!selectProv) return;
+            proveedoresActivosCrear = window.ProveedoresModule?.cargarActivos
+                ? await window.ProveedoresModule.cargarActivos(true)
+                : [];
+            selectProv.replaceChildren(new Option('— Ingresar manualmente —', ''));
+            for (const p of proveedoresActivosCrear) {
+                const label = `${p.razon_social} · RUC ${p.ruc}${p.banco ? ` (${p.banco})` : ''}`;
+                selectProv.add(new Option(label, String(p.id)));
+            }
+        };
+
+        const sumarMesesCliente = (iso, offset) => {
+            if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+            const [y, m, d] = iso.split('-').map(Number);
+            const base = new Date(Date.UTC(y, (m - 1) + offset, 1));
+            const ty = base.getUTCFullYear();
+            const tm = base.getUTCMonth();
+            const ultimo = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+            return new Date(Date.UTC(ty, tm, Math.min(d, ultimo))).toISOString().slice(0, 10);
+        };
+
+        const actualizarPreviewRecurrente = () => {
+            if (!previewRec || !esModoRecurrenteCrear()) return;
+            const freq = selectFrecuencia?.value || 'mensual';
+            const salto = freq === 'trimestral' ? 3 : freq === 'bimestral' ? 2 : 1;
+            const periodos = Math.min(12, Math.max(2, parseInt(inputPeriodos?.value, 10) || 2));
+            const monto = parseFloat(inputMonto?.value) || 0;
+            const f1 = inputVencimiento?.value || '';
+            const fn = f1 ? sumarMesesCliente(f1, (periodos - 1) * salto) : '';
+            previewRec.textContent = f1
+                ? `${periodos} cuotas (${freq}) · Del ${formatFechaDDMMAA(f1)} al ${formatFechaDDMMAA(fn)} · S/ ${monto.toFixed(2)} c/u`
+                : `${periodos} cuotas (${freq})`;
+        };
+
+        const actualizarVistaProgramacion = () => {
+            const esPrestamo = selectCatCrear?.value === 'prestamo';
+            if (containerProg) containerProg.classList.toggle('hidden', esPrestamo);
+            const esRec = !esPrestamo && Boolean(radioProgRec?.checked);
+            if (containerRec) containerRec.classList.toggle('hidden', !esRec);
+            if (selectorTipo) mostrarIdentidad('crear', selectorTipo.value, {
+                serie: document.getElementById('crear-serie')?.value,
+                numero: document.getElementById('crear-numero')?.value
+            });
+            actualizarPreviewRecurrente();
+        };
+
+        if (selectProv) {
+            selectProv.onchange = () => {
+                const pid = Number(selectProv.value);
+                const prov = proveedoresActivosCrear.find(p => Number(p.id) === pid);
+                if (prov) {
+                    document.getElementById('crear-beneficiario').value = prov.razon_social;
+                    document.getElementById('crear-ruc').value = prov.ruc;
+                    avisoProveedor('crear');
+                }
+            };
+        }
+
+        if (radioProgUnico) radioProgUnico.onchange = actualizarVistaProgramacion;
+        if (radioProgRec) radioProgRec.onchange = actualizarVistaProgramacion;
+        if (selectFrecuencia) selectFrecuencia.onchange = actualizarPreviewRecurrente;
+        if (inputPeriodos) inputPeriodos.addEventListener('input', actualizarPreviewRecurrente);
+        if (inputMonto) inputMonto.addEventListener('input', actualizarPreviewRecurrente);
+        if (inputVencimiento) inputVencimiento.addEventListener('change', actualizarPreviewRecurrente);
+
         selectorTipo.onchange = () => mostrarIdentidad('crear', selectorTipo.value);
         for (const modo of ['crear','editar']) {
             for (const campo of ['ruc','beneficiario']) {
-                document.getElementById(modo + '-' + campo).addEventListener('input', () => avisoProveedor(modo));
+                document.getElementById(modo + '-' + campo).addEventListener('input', () => {
+                    avisoProveedor(modo);
+                    if (modo === 'crear' && campo === 'ruc' && selectProv && selectProv.value) {
+                        const prov = proveedoresActivosCrear.find(p => String(p.id) === selectProv.value);
+                        if (!prov || prov.ruc !== document.getElementById('crear-ruc').value.trim()) {
+                            selectProv.value = '';
+                        }
+                    }
+                });
             }
         }
 
         if (btnOpenCrear) {
-            btnOpenCrear.onclick = () => {
+            btnOpenCrear.onclick = async () => {
                 formCrear.reset();
                 Desglose.crear.abrir();
-                mostrarIdentidad('crear', selectorTipo.value);
                 const hoyStr = horaLima().slice(0,10);
                 inputEmision.max = hoyStr;
                 document.getElementById('crear-emision').value = hoyStr;
@@ -343,18 +441,28 @@ window.AsistenteModule = {
                 subManual.classList.remove('hidden');
                 subAuto.classList.add('hidden');
                 modManual.checked = true;
+                if (radioProgUnico) radioProgUnico.checked = true;
+                if (containerRec) containerRec.classList.add('hidden');
+                if (containerProv) containerProv.classList.toggle('hidden', selectCatCrear.value !== 'proveedores');
+                mostrarIdentidad('crear', selectorTipo.value);
+                actualizarVistaProgramacion();
                 ocultarAvisoCrear();
                 modalCrear.classList.remove('hidden');
+                if (selectCatCrear.value === 'proveedores') await cargarProveedoresSelect();
             };
         }
 
         if (selectCatCrear) {
-            selectCatCrear.onchange = (e) => {
+            selectCatCrear.onchange = async (e) => {
                 const tipoComp = document.getElementById('crear-tipo-comprobante');
                 ocultarAvisoCrear();
 
+                if (containerProv) containerProv.classList.toggle('hidden', e.target.value !== 'proveedores');
+                if (selectProv && e.target.value !== 'proveedores') selectProv.value = '';
+
                 if (e.target.value === 'prestamo') {
                     containerCuota.classList.remove('hidden');
+                    if (radioProgUnico) radioProgUnico.checked = true;
                     if (lblEmision) lblEmision.textContent = 'Fecha Préstamo';
                     if (lblVencimiento) lblVencimiento.textContent = 'Primer Vcto.';
                     if (tipoComp) tipoComp.value = 'Liquidación de Crédito';
@@ -374,6 +482,8 @@ window.AsistenteModule = {
                     }
                 }
                 mostrarIdentidad('crear', tipoComp.value);
+                actualizarVistaProgramacion();
+                if (e.target.value === 'proveedores') await cargarProveedoresSelect();
             };
         }
 
@@ -404,9 +514,11 @@ window.AsistenteModule = {
                 }
 
                 const esAutoCuotas = categoria === 'prestamo' && modAuto.checked;
+                const esRecurrente = esModoRecurrenteCrear();
                 const tasa_interes = parseFloat(inputInteres.value) || 0;
                 const num_cuotas = parseInt(inputNumCuotas.value, 10) || 1;
                 const cuota_info = categoria === 'prestamo' && !esAutoCuotas ? document.getElementById('crear-cuota').value.trim() : null;
+                const proveedor_id = categoria === 'proveedores' && selectProv?.value ? Number(selectProv.value) : null;
 
                 if (esAutoCuotas) {
                     fecha_vencimiento = fecha_emision;
@@ -415,7 +527,7 @@ window.AsistenteModule = {
                 const identidad = leerIdentidad('crear', tipo_comprobante, ruc_beneficiario);
                 if (identidad.error) return mostrarAvisoCrear(identidad.error, 'error');
                 try {
-                    const res = await API.crearObligacion({
+                    const payload = {
                         detalles:Desglose.crear.leer(),
                         ...identidad,
                         categoria,
@@ -423,6 +535,12 @@ window.AsistenteModule = {
                         descripcion,
                         beneficiario,
                         ruc_beneficiario,
+                        proveedor_id,
+                        tipo_programacion: esRecurrente ? 'recurrente' : 'unico',
+                        ...(esRecurrente ? {
+                            frecuencia: selectFrecuencia?.value || 'mensual',
+                            cantidad_periodos: parseInt(inputPeriodos?.value, 10) || 2
+                        } : {}),
                         monto,
                         fecha_emision,
                         fecha_vencimiento,
@@ -431,7 +549,8 @@ window.AsistenteModule = {
                         num_cuotas,
                         tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
                         tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
-                    });
+                    };
+                    const res = await API.crearObligacion(payload);
 
                     if (res.confirmar_razon_social) return avisoProveedor('crear',res);
                     if (res.ok) {
@@ -673,11 +792,12 @@ window.AsistenteModule = {
         const q = buscador ? buscador.value.trim() : '';
 
         try {
-            const vista = (!mesVal && !anioVal && modoVal === 'actual') ? 'periodo' : modoVal;
+            const esFuturas = modoVal === 'futuras';
+            const vista = esFuturas ? 'futuras' : ((!mesVal && !anioVal && modoVal === 'actual') ? 'periodo' : modoVal);
             const res = await API.getObligaciones({
                 vista,
-                mes: mesVal,
-                anio: anioVal,
+                mes: esFuturas ? undefined : mesVal,
+                anio: esFuturas ? undefined : anioVal,
                 categoria: catVal,
                 estado: estVal,
                 q
@@ -896,9 +1016,10 @@ window.AsistenteModule = {
         document.getElementById('detalle-fecha-vencimiento').textContent = item.fecha_vencimiento;
 
         const containerCuota = document.getElementById('detalle-container-cuota');
-        if (item.cuota_info) {
+        if (item.cuota_info || item.recurrencia_id) {
             containerCuota.classList.remove('hidden');
-            document.getElementById('detalle-cuota').textContent = item.cuota_info;
+            const textoCuota = [item.cuota_info, item.recurrencia_id ? `Serie ${item.recurrencia_id}` : null].filter(Boolean).join(' · ');
+            document.getElementById('detalle-cuota').textContent = textoCuota;
         } else {
             containerCuota.classList.add('hidden');
         }
@@ -918,6 +1039,17 @@ window.AsistenteModule = {
             document.getElementById('detalle-nro-operacion').textContent = `${item.nro_operacion || 'Sin Nro.'} (${item.metodo_pago || 'Transferencia'})`;
         } else {
             containerPago.classList.add('hidden');
+        }
+
+        const containerPasarela = document.getElementById('detalle-container-pasarela');
+        if (containerPasarela) {
+            if (item.confirmacion_pasarela && typeof item.confirmacion_pasarela === 'object') {
+                containerPasarela.classList.remove('hidden');
+                const jsonEl = document.getElementById('detalle-pasarela-json');
+                if (jsonEl) jsonEl.textContent = JSON.stringify(item.confirmacion_pasarela, null, 2);
+            } else {
+                containerPasarela.classList.add('hidden');
+            }
         }
 
         const containerAnulacion = document.getElementById('detalle-container-anulacion');

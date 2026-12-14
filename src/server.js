@@ -47,6 +47,7 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 app.use('/api/auth', authRoutes);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));
 app.use('/api/mp', autenticado, require('./routes/mercadopago'));
+app.use('/api/proveedores', autenticado, require('./routes/proveedores'));
 app.use('/api/admin', autenticado, permitir('gerente'), require('./routes/admin'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>
     req.method === 'GET' ? next() : permitir('asistente', 'gerente')(req,res,next), obligacionesRoutes);

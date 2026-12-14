@@ -8,7 +8,7 @@ const Documento = {
             if (serie != null || numero != null) return {error:'Este tipo de documento no usa serie y número.'};
             return {serie:null, numero:null};
         }
-        if (typeof ruc !== 'string' || !/^(10|15|17|20)\d{9}$/.test(ruc)) {
+        if (typeof ruc !== 'string' || !/^(10|15|16|17|20)\d{9}$/.test(ruc)) {
             return {error:'Ingresa el RUC de 11 dígitos del emisor del comprobante.'};
         }
         const clave = typeof serie === 'string' ? serie.trim().toUpperCase() : '';

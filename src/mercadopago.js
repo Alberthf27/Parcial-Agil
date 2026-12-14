@@ -1,17 +1,33 @@
 const { exigir } = require('./validacion');
 
 const MENSAJES_ERROR = {
-    cc_rejected_insufficient_amount: 'Fondos insuficientes en la tarjeta o cuenta Yape.',
-    cc_rejected_bad_filled_security_code: 'Código de seguridad (CVV) o OTP incorrecto.',
+    cc_rejected_insufficient_amount: 'Fondos insuficientes en la tarjeta.',
+    cc_rejected_bad_filled_security_code: 'Código de seguridad (CVV) incorrecto.',
     cc_rejected_bad_filled_date: 'Fecha de vencimiento de la tarjeta incorrecta.',
     cc_rejected_bad_filled_card_number: 'Número de tarjeta inválido.',
-    cc_rejected_bad_filled_other: 'Revisa los datos ingresados e intenta nuevamente.',
-    cc_rejected_call_for_authorize: 'El banco o Yape requiere autorización para esta operación.',
+    cc_rejected_bad_filled_other: 'Revisa los datos de la tarjeta e intenta nuevamente.',
+    cc_rejected_call_for_authorize: 'El banco requiere autorización para esta operación.',
     cc_rejected_card_disabled: 'La tarjeta se encuentra inactiva o bloqueada para compras online.',
     cc_rejected_max_attempts: 'Se alcanzó el límite de intentos permitidos.',
     cc_rejected_high_risk: 'Operación rechazada por validación de seguridad de Mercado Pago.',
     cc_rejected_other_reason: 'El pago fue rechazado por el emisor.'
 };
+
+const TIPOS_TARJETA_VALIDOS = ['credit_card', 'debit_card', 'prepaid_card'];
+
+let defaultFetchImpl = null;
+
+function setFetchImpl(fn) {
+    defaultFetchImpl = typeof fn === 'function' ? fn : null;
+}
+
+function resetFetchImpl() {
+    defaultFetchImpl = null;
+}
+
+function resolverFetch(fetchImpl) {
+    return fetchImpl || defaultFetchImpl || fetch;
+}
 
 function validarCredenciales(publicKey, accessToken) {
     const pk = String(publicKey || '').trim();
@@ -47,54 +63,141 @@ function esSandbox(creds) {
     return Boolean(creds?.publicKey?.startsWith('TEST-') || creds?.accessToken?.startsWith('TEST-'));
 }
 
+async function mpJsonRequest(url, { accessToken, method = 'GET', body, headers = {} }, fetchImpl) {
+    const fn = resolverFetch(fetchImpl);
+    let respuesta;
+    try {
+        respuesta = await fn(url, {
+            method,
+            signal: AbortSignal.timeout(15000),
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Accept': 'application/json',
+                ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+                ...headers
+            },
+            ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+        });
+    } catch {
+        exigir(false, 'No se pudo conectar con Mercado Pago. Intenta nuevamente.', 503);
+    }
+    const data = await respuesta.json().catch(() => ({}));
+    return { respuesta, data };
+}
+
+async function obtenerOCrearCustomer({ accessToken, email }, fetchImpl) {
+    exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
+    const correo = String(email || '').trim().toLowerCase();
+    exigir(correo && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo), 'Ingresa un correo válido para asociar la tarjeta corporativa.');
+
+    const searchUrl = `https://api.mercadopago.com/v1/customers/search?email=${encodeURIComponent(correo)}`;
+    const { respuesta: rSearch, data: dSearch } = await mpJsonRequest(searchUrl, { accessToken, method: 'GET' }, fetchImpl);
+    if (rSearch.ok && Array.isArray(dSearch?.results) && dSearch.results.length > 0) {
+        const encontrado = dSearch.results[0];
+        if (encontrado?.id) {
+            return { id: String(encontrado.id), email: encontrado.email || correo };
+        }
+    }
+
+    const { respuesta: rCreate, data: dCreate } = await mpJsonRequest('https://api.mercadopago.com/v1/customers', {
+        accessToken,
+        method: 'POST',
+        body: { email: correo }
+    }, fetchImpl);
+    if (!rCreate.ok || !dCreate?.id) {
+        const detalle = dCreate?.cause?.[0]?.description || dCreate?.message || `Error ${rCreate.status}`;
+        exigir(false, `No se pudo registrar el cliente en Mercado Pago: ${detalle}`, rCreate.status >= 500 ? 502 : 400);
+    }
+    return { id: String(dCreate.id), email: dCreate.email || correo };
+}
+
+async function guardarTarjetaCustomer({ accessToken, customerId, token }, fetchImpl) {
+    exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
+    exigir(customerId && String(customerId).trim(), 'Identificador de cliente inválido.');
+    exigir(typeof token === 'string' && token.trim().length > 0, 'Token de tarjeta inválido.');
+
+    const url = `https://api.mercadopago.com/v1/customers/${encodeURIComponent(String(customerId).trim())}/cards`;
+    const { respuesta, data } = await mpJsonRequest(url, {
+        accessToken,
+        method: 'POST',
+        body: { token: token.trim() }
+    }, fetchImpl);
+
+    if (!respuesta.ok || !data?.id) {
+        const detalle = data?.cause?.[0]?.description || data?.errors?.[0]?.message || data?.message || `Error ${respuesta.status}`;
+        exigir(false, `Mercado Pago no pudo guardar la tarjeta: ${detalle}`, respuesta.status >= 500 ? 502 : 400);
+    }
+
+    const pm = data.payment_method || {};
+    const tipoReal = TIPOS_TARJETA_VALIDOS.includes(pm.payment_type_id) ? pm.payment_type_id : 'credit_card';
+
+    return {
+        customerId: String(customerId).trim(),
+        cardId: String(data.id),
+        brand: String(pm.name || pm.id || 'Tarjeta'),
+        lastFour: String(data.last_four_digits || '').replace(/\D/g, '').slice(-4),
+        expirationMonth: Number(data.expiration_month) || null,
+        expirationYear: Number(data.expiration_year) || null,
+        cardholderName: String(data.cardholder?.name || '').trim(),
+        paymentMethodId: String(pm.id || '').trim(),
+        paymentTypeId: tipoReal
+    };
+}
+
+async function eliminarTarjetaCustomer({ accessToken, customerId, cardId }, fetchImpl) {
+    exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
+    exigir(customerId && cardId, 'Datos de tarjeta guardada incompletos.');
+
+    const url = `https://api.mercadopago.com/v1/customers/${encodeURIComponent(String(customerId).trim())}/cards/${encodeURIComponent(String(cardId).trim())}`;
+    const { respuesta, data } = await mpJsonRequest(url, { accessToken, method: 'DELETE' }, fetchImpl);
+    if (!respuesta.ok && respuesta.status !== 404) {
+        const detalle = data?.message || `Error ${respuesta.status}`;
+        exigir(false, `No se pudo eliminar la tarjeta en Mercado Pago: ${detalle}`, respuesta.status >= 500 ? 502 : 400);
+    }
+    return { eliminada: true };
+}
+
 async function pagarOrden({
     accessToken,
     referencia,
     monto,
-    medio,
+    medio = 'tarjeta',
     token,
     paymentMethodId,
     paymentTypeId,
     installments,
+    customerId,
     payerEmail,
     payerDocType,
     payerDocNumber,
-    payerPhone
-}, fetchImpl = fetch) {
+    lastFour
+}, fetchImpl) {
     exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
-    exigir(['yape', 'tarjeta'].includes(medio), 'Medio de pago no soportado.');
-    exigir(typeof token === 'string' && token.trim().length > 0, 'Token de pago inválido.');
+    exigir(medio === 'tarjeta', 'El pago directo a proveedores admite únicamente tarjeta (crédito o débito).');
+    exigir(typeof token === 'string' && token.trim().length > 0, 'Token de tarjeta inválido.');
+    exigir(typeof paymentMethodId === 'string' && paymentMethodId.trim().length > 0, 'Falta el identificador de la tarjeta.');
 
     const total = Number(monto).toFixed(2);
     const email = (payerEmail && payerEmail.includes('@')) ? payerEmail.trim() : 'pagos@castillorobles.pe';
+    const tipoTarjeta = TIPOS_TARJETA_VALIDOS.includes(paymentTypeId) ? paymentTypeId : 'credit_card';
 
-    let paymentMethod;
     const payer = { email };
-
-    if (medio === 'yape') {
-        const telefono = String(payerPhone || '').replace(/\D/g, '');
-        exigir(/^\d{9}$/.test(telefono), 'Ingresa un número de celular Yape válido de 9 dígitos.');
-        payer.phone = { area_code: '51', number: telefono };
-        paymentMethod = {
-            id: 'yape',
-            type: 'debit_card',
-            token: token.trim()
-        };
-    } else {
-        exigir(typeof paymentMethodId === 'string' && paymentMethodId.trim().length > 0, 'Falta el identificador de la tarjeta.');
-        if (payerDocNumber && String(payerDocNumber).trim()) {
-            payer.identification = {
-                type: payerDocType || 'DNI',
-                number: String(payerDocNumber).trim()
-            };
-        }
-        paymentMethod = {
-            id: paymentMethodId.trim(),
-            type: paymentTypeId || 'credit_card',
-            token: token.trim(),
-            installments: Math.max(1, parseInt(installments, 10) || 1)
+    if (customerId && String(customerId).trim()) {
+        payer.customer_id = String(customerId).trim();
+    }
+    if (payerDocNumber && String(payerDocNumber).trim()) {
+        payer.identification = {
+            type: payerDocType || 'DNI',
+            number: String(payerDocNumber).trim()
         };
     }
+
+    const paymentMethod = {
+        id: paymentMethodId.trim(),
+        type: tipoTarjeta,
+        token: token.trim(),
+        installments: Math.max(1, parseInt(installments, 10) || 1)
+    };
 
     const body = {
         type: 'online',
@@ -110,24 +213,13 @@ async function pagarOrden({
         }
     };
 
-    let respuesta;
-    try {
-        respuesta = await fetchImpl('https://api.mercadopago.com/v1/orders', {
-            method: 'POST',
-            signal: AbortSignal.timeout(15000),
-            headers: {
-                'Authorization': `Bearer ${accessToken}`,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-Idempotency-Key': referencia
-            },
-            body: JSON.stringify(body)
-        });
-    } catch (err) {
-        exigir(false, 'No se pudo conectar con Mercado Pago. La deuda sigue pendiente.', 503);
-    }
+    const { respuesta, data } = await mpJsonRequest('https://api.mercadopago.com/v1/orders', {
+        accessToken,
+        method: 'POST',
+        headers: { 'X-Idempotency-Key': referencia },
+        body
+    }, fetchImpl);
 
-    const data = await respuesta.json().catch(() => ({}));
     if (!respuesta.ok) {
         const detalle = data?.errors?.[0]?.message || data?.message || `Error ${respuesta.status}`;
         exigir(false, `Mercado Pago rechazó la solicitud: ${detalle}`, respuesta.status >= 500 ? 502 : 400);
@@ -138,16 +230,29 @@ async function pagarOrden({
     const statusDetail = pago.status_detail || data.status_detail || '';
 
     if (status === 'processed' && (statusDetail === 'accredited' || !statusDetail)) {
+        const pmResp = pago.payment_method || {};
+        const confirmacion = {
+            order_id: data.id,
+            payment_id: pago.id || data.id,
+            status,
+            status_detail: statusDetail || 'accredited',
+            amount: Number(pago.amount || data.total_amount || total),
+            payment_method_id: pmResp.id || paymentMethod.id,
+            payment_type_id: pmResp.type || paymentMethod.type,
+            last_four_digits: pmResp.last_four_digits || pago.card?.last_four_digits || lastFour || null,
+            processed_at: pago.date_approved || data.last_updated_date || new Date().toISOString()
+        };
         return {
             aprobado: true,
-            orderId: data.id,
-            paymentId: pago.id || data.id,
-            statusDetail: statusDetail || 'accredited'
+            orderId: confirmacion.order_id,
+            paymentId: confirmacion.payment_id,
+            statusDetail: confirmacion.status_detail,
+            confirmacion
         };
     }
 
     if (status === 'action_required' || status === 'in_process' || status === 'pending') {
-        exigir(false, 'El pago quedó pendiente de validación adicional en Mercado Pago. Verifica tu app antes de reintentar.', 409);
+        exigir(false, 'El pago quedó pendiente de validación adicional en Mercado Pago. Verifica antes de reintentar.', 409);
     }
 
     const msgRechazo = MENSAJES_ERROR[statusDetail] || `Pago rechazado (${statusDetail || status || 'failed'}).`;
@@ -160,6 +265,11 @@ module.exports = {
     credencialesEfectivas,
     enmascarar,
     esSandbox,
+    obtenerOCrearCustomer,
+    guardarTarjetaCustomer,
+    eliminarTarjetaCustomer,
     pagarOrden,
+    setFetchImpl,
+    resetFetchImpl,
     MENSAJES_ERROR
 };

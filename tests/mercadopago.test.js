@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-mp-'));
 process.env.LOCAL_DB_PATH = path.join(tmpDir, 'db.json');
+process.env.DATABASE_URL = '';
 process.env.MP_PUBLIC_KEY = 'TEST-11111111-2222-3333-4444-555555555555';
 process.env.MP_ACCESS_TOKEN = 'TEST-9999999999999999-000000-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-123456789';
 
@@ -27,73 +28,142 @@ async function reqJson(baseUrl, ruta, { method = 'GET', body, cookie } = {}) {
     return { status: res.status, data, cookie: setCookie ? setCookie.split(';')[0] : cookie };
 }
 
-test('Mercado Pago Orders API: credenciales y pagarOrden (Yape y Tarjeta)', async () => {
+test('Mercado Pago Customers & Cards y Orders API: solo Tarjeta (debit/credit) y confirmación JSON', async () => {
     const creds = mp.credenciales();
     assert.ok(creds);
     assert.equal(mp.esSandbox(creds), true);
 
-    let capturedBody = null;
-    const mockFetch = async (url, opts) => {
+    // 1. Rechazar Yape explícitamente (solo tarjeta permitida en pasarela)
+    await assert.rejects(() => mp.pagarOrden({
+        accessToken: creds.accessToken,
+        referencia: 'CG-YAPE-NO',
+        monto: 100,
+        medio: 'yape',
+        token: 'tok_yape'
+    }), /únicamente tarjeta/i);
+
+    // 2. Customers & Cards API: search vacío -> create -> save card -> delete card
+    const calls = [];
+    const mockCustomersFetch = async (url, opts) => {
+        calls.push({ url, method: opts.method, body: opts.body ? JSON.parse(opts.body) : null });
+        if (url.includes('/v1/customers/search')) {
+            return { ok: true, status: 200, json: async () => ({ results: [] }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers' && opts.method === 'POST') {
+            return { ok: true, status: 201, json: async () => ({ id: 'CUST_9001', email: 'gerencia@castillorobles.pe' }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers/CUST_9001/cards' && opts.method === 'POST') {
+            return {
+                ok: true,
+                status: 201,
+                json: async () => ({
+                    id: 'CARD_777',
+                    last_four_digits: '4242',
+                    expiration_month: 12,
+                    expiration_year: 2030,
+                    cardholder: { name: 'CARLOS MENDOZA' },
+                    payment_method: { id: 'debvisa', name: 'Visa Débito', payment_type_id: 'debit_card' }
+                })
+            };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers/CUST_9001/cards/CARD_777' && opts.method === 'DELETE') {
+            return { ok: true, status: 200, json: async () => ({ id: 'CARD_777' }) };
+        }
+        throw new Error('Unexpected URL: ' + url);
+    };
+
+    const customer = await mp.obtenerOCrearCustomer({
+        accessToken: creds.accessToken,
+        email: 'gerencia@castillorobles.pe'
+    }, mockCustomersFetch);
+    assert.equal(customer.id, 'CUST_9001');
+
+    const savedCard = await mp.guardarTarjetaCustomer({
+        accessToken: creds.accessToken,
+        customerId: customer.id,
+        token: 'tok_secure_mp_001'
+    }, mockCustomersFetch);
+    assert.equal(savedCard.cardId, 'CARD_777');
+    assert.equal(savedCard.lastFour, '4242');
+    assert.equal(savedCard.paymentTypeId, 'debit_card');
+    assert.equal(savedCard.paymentMethodId, 'debvisa');
+
+    const delRes = await mp.eliminarTarjetaCustomer({
+        accessToken: creds.accessToken,
+        customerId: customer.id,
+        cardId: savedCard.cardId
+    }, mockCustomersFetch);
+    assert.equal(delRes.eliminada, true);
+    assert.equal(calls.length, 4);
+
+    // 3. pagarOrden con tarjeta guardada (debit_card respetado + payer.customer_id + JSON confirmación)
+    let capturedOrder = null;
+    const mockOrderFetch = async (url, opts) => {
         assert.equal(url, 'https://api.mercadopago.com/v1/orders');
         assert.equal(opts.method, 'POST');
         assert.ok(opts.headers['X-Idempotency-Key']);
-        capturedBody = JSON.parse(opts.body);
+        capturedOrder = JSON.parse(opts.body);
         return {
             ok: true,
             status: 200,
             json: async () => ({
-                id: 'ORDPE01TEST123',
+                id: 'ORDPE01SAVED123',
                 status: 'processed',
                 status_detail: 'accredited',
+                total_amount: '1120.00',
+                last_updated_date: '2026-12-14T20:00:00Z',
                 transactions: {
-                    payments: [{ id: 'PAYPE01TEST456', status: 'processed', status_detail: 'accredited' }]
+                    payments: [{
+                        id: 'PAYPE01SAVED456',
+                        status: 'processed',
+                        status_detail: 'accredited',
+                        amount: '1120.00',
+                        payment_method: { id: 'debvisa', type: 'debit_card', last_four_digits: '4242' }
+                    }]
                 }
             })
         };
     };
 
-    const yapeRes = await mp.pagarOrden({
-        accessToken: creds.accessToken,
-        referencia: 'CG-1-abc',
-        monto: 120.5,
-        medio: 'yape',
-        token: 'yape_tok_123',
-        payerPhone: '987654321',
-        payerEmail: 'pagos@castillorobles.pe'
-    }, mockFetch);
-
-    assert.equal(yapeRes.aprobado, true);
-    assert.equal(yapeRes.paymentId, 'PAYPE01TEST456');
-    assert.equal(capturedBody.total_amount, '120.50');
-    assert.equal(capturedBody.transactions.payments[0].payment_method.id, 'yape');
-    assert.equal(capturedBody.transactions.payments[0].payment_method.type, 'debit_card');
-    assert.equal(capturedBody.payer.phone.area_code, '51');
-
     const cardRes = await mp.pagarOrden({
         accessToken: creds.accessToken,
-        referencia: 'CG-2-def',
-        monto: 300,
+        referencia: 'CG-4-saved',
+        monto: 1120,
         medio: 'tarjeta',
-        token: 'card_tok_789',
-        paymentMethodId: 'visa',
-        paymentTypeId: 'credit_card',
+        token: 'fresh_cvv_tok_999',
+        customerId: 'CUST_9001',
+        paymentMethodId: 'debvisa',
+        paymentTypeId: 'debit_card',
         installments: 1,
-        payerEmail: 'admin@castillorobles.pe',
-        payerDocType: 'DNI',
-        payerDocNumber: '12345678'
-    }, mockFetch);
+        payerEmail: 'gerencia@castillorobles.pe',
+        lastFour: '4242'
+    }, mockOrderFetch);
 
     assert.equal(cardRes.aprobado, true);
-    assert.equal(capturedBody.transactions.payments[0].payment_method.id, 'visa');
-    assert.equal(capturedBody.transactions.payments[0].payment_method.installments, 1);
+    assert.equal(capturedOrder.payer.customer_id, 'CUST_9001');
+    assert.equal(capturedOrder.transactions.payments[0].payment_method.type, 'debit_card');
+    assert.equal(capturedOrder.transactions.payments[0].payment_method.id, 'debvisa');
+    assert.deepEqual(cardRes.confirmacion, {
+        order_id: 'ORDPE01SAVED123',
+        payment_id: 'PAYPE01SAVED456',
+        status: 'processed',
+        status_detail: 'accredited',
+        amount: 1120,
+        payment_method_id: 'debvisa',
+        payment_type_id: 'debit_card',
+        last_four_digits: '4242',
+        processed_at: '2026-12-14T20:00:00Z'
+    });
 
+    // 4. Rechazo por fondos insuficientes
     await assert.rejects(() => mp.pagarOrden({
         accessToken: creds.accessToken,
-        referencia: 'CG-3-rej',
+        referencia: 'CG-REJ',
         monto: 50,
-        medio: 'yape',
+        medio: 'tarjeta',
         token: 'tok',
-        payerPhone: '987654321'
+        paymentMethodId: 'visa',
+        paymentTypeId: 'credit_card'
     }, async () => ({
         ok: true,
         status: 200,
@@ -105,8 +175,57 @@ test('Mercado Pago Orders API: credenciales y pagarOrden (Yape y Tarjeta)', asyn
     })), /Fondos insuficientes/);
 });
 
-test('Rutas /api/mp: configuración por gerente y bloqueo a asistente sin habilitar', async () => {
+test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y confirmacion_pasarela', async () => {
     await db.initDatabase();
+
+    let lastOrderPayload = null;
+    mp.setFetchImpl(async (url, opts) => {
+        if (url.includes('/v1/customers/search')) {
+            return { ok: true, status: 200, json: async () => ({ results: [{ id: 'CUST_CORP_1', email: 'gerencia@castillorobles.pe' }] }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers/CUST_CORP_1/cards' && opts.method === 'POST') {
+            return {
+                ok: true,
+                status: 201,
+                json: async () => ({
+                    id: 'CARD_CORP_888',
+                    last_four_digits: '0604',
+                    expiration_month: 8,
+                    expiration_year: 2029,
+                    cardholder: { name: 'CARLOS MENDOZA' },
+                    payment_method: { id: 'debmaster', name: 'Mastercard Débito', payment_type_id: 'debit_card' }
+                })
+            };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers/CUST_CORP_1/cards/CARD_CORP_888' && opts.method === 'DELETE') {
+            return { ok: true, status: 200, json: async () => ({ id: 'CARD_CORP_888' }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/orders' && opts.method === 'POST') {
+            lastOrderPayload = JSON.parse(opts.body);
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    id: 'ORD_CORP_555',
+                    status: 'processed',
+                    status_detail: 'accredited',
+                    total_amount: lastOrderPayload.total_amount,
+                    last_updated_date: '2026-12-14T21:15:00Z',
+                    transactions: {
+                        payments: [{
+                            id: 'PAY_CORP_999',
+                            status: 'processed',
+                            status_detail: 'accredited',
+                            amount: lastOrderPayload.total_amount,
+                            payment_method: { id: 'debmaster', type: 'debit_card', last_four_digits: '0604' }
+                        }]
+                    }
+                })
+            };
+        }
+        throw new Error('Mock MP inesperado: ' + url);
+    });
+
     const server = await new Promise(resolve => {
         const s = app.listen(0, '127.0.0.1', () => resolve(s));
     });
@@ -125,38 +244,102 @@ test('Rutas /api/mp: configuración por gerente y bloqueo a asistente sin habili
         });
         assert.equal(loginAsist.status, 200);
 
-        // Asistente no puede configurar medios
-        const denyConfig = await reqJson(baseUrl, '/api/mp/config', {
-            method: 'PUT',
-            cookie: loginAsist.cookie,
-            body: { medios: ['yape'] }
-        });
-        assert.equal(denyConfig.status, 403);
-
-        // Gerente habilita Yape y Tarjeta
-        const okConfig = await reqJson(baseUrl, '/api/mp/config', {
+        // Rechazar Yape en PUT /api/mp/config
+        const rejectYape = await reqJson(baseUrl, '/api/mp/config', {
             method: 'PUT',
             cookie: loginGerente.cookie,
-            body: { medios: ['yape', 'tarjeta'], notaAdmin: 'Visa •••• 0604', correoPagador: 'gerencia@castillorobles.pe' }
+            body: { medios: ['yape'] }
         });
-        assert.equal(okConfig.status, 200);
-        assert.deepEqual(okConfig.data.medios, ['yape', 'tarjeta']);
+        assert.equal(rejectYape.status, 400);
 
-        // Verificar GET /api/mp/config no expone accessToken
+        // Asistente no puede acceder a /api/mp/tarjeta-guardada ni a PUT /api/mp/config
+        assert.equal((await reqJson(baseUrl, '/api/mp/config', { method: 'PUT', cookie: loginAsist.cookie, body: { medios: ['tarjeta'] } })).status, 403);
+        assert.equal((await reqJson(baseUrl, '/api/mp/tarjeta-guardada', { cookie: loginAsist.cookie })).status, 403);
+        assert.equal((await reqJson(baseUrl, '/api/mp/tarjeta-guardada', { method: 'POST', cookie: loginAsist.cookie, body: { token: 'tok' } })).status, 403);
+
+        // Protección PCI-DSS: rechazar si intentan enviar cardNumber o cvv
+        const pciReject = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { token: 'tok_123', email: 'gerencia@castillorobles.pe', cardNumber: '4111111111111111' }
+        });
+        assert.equal(pciReject.status, 400);
+
+        // Gerente guarda tarjeta corporativa mediante token seguro
+        const saveRes = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { token: 'tok_corp_abc', email: 'gerencia@castillorobles.pe' }
+        });
+        assert.equal(saveRes.status, 201);
+        assert.equal(saveRes.data.tarjeta.cardId, 'CARD_CORP_888');
+        assert.equal(saveRes.data.tarjeta.lastFour, '0604');
+        assert.equal(saveRes.data.tarjeta.paymentTypeId, 'debit_card');
+
+        // Verificar que GET /api/mp/config expone metadatos seguros y NO accessToken
         const getCfg = await reqJson(baseUrl, '/api/mp/config', { cookie: loginAsist.cookie });
         assert.equal(getCfg.status, 200);
         assert.equal(getCfg.data.habilitado, true);
         assert.equal(getCfg.data.accessToken, undefined);
-        assert.equal(getCfg.data.notaAdmin, 'Visa •••• 0604');
+        assert.equal(getCfg.data.tarjetaGuardada.lastFour, '0604');
+        assert.equal(getCfg.data.tarjetaGuardada.customerId, undefined);
 
-        // Gerente puede pagar proveedores, pero una deuda que no es proveedor devuelve 409
-        const denyPay = await reqJson(baseUrl, '/api/mp/pagar', {
+        // Rechazar pago por Yape y rechazar deuda que no es categoría 'proveedores' (id 1 es servicio)
+        const rejectYapePay = await reqJson(baseUrl, '/api/mp/pagar', {
+            method: 'POST',
+            cookie: loginAsist.cookie,
+            body: { id: 4, medio: 'yape', token: 'tok' }
+        });
+        assert.equal(rejectYapePay.status, 400);
+
+        const denyNonProv = await reqJson(baseUrl, '/api/mp/pagar', {
             method: 'POST',
             cookie: loginGerente.cookie,
-            body: { id: 1, medio: 'yape', token: 'tok' }
+            body: { id: 1, medio: 'tarjeta', usarTarjetaGuardada: true, token: 'tok_cvv_1' }
         });
-        assert.equal(denyPay.status, 409);
+        assert.equal(denyNonProv.status, 409);
+
+        // Pagar obligación de proveedor (id 4 semilla) usando la tarjeta guardada
+        const payRes = await reqJson(baseUrl, '/api/mp/pagar', {
+            method: 'POST',
+            cookie: loginAsist.cookie,
+            body: { id: 4, medio: 'tarjeta', usarTarjetaGuardada: true, token: 'tok_cvv_fresh' }
+        });
+        assert.equal(payRes.status, 200);
+        assert.equal(payRes.data.ok, true);
+        assert.equal(payRes.data.orderId, 'ORD_CORP_555');
+        assert.equal(payRes.data.paymentId, 'PAY_CORP_999');
+        assert.equal(lastOrderPayload.payer.customer_id, 'CUST_CORP_1');
+        assert.equal(lastOrderPayload.transactions.payments[0].payment_method.type, 'debit_card');
+
+        // Verificar confirmacion_pasarela guardada en la obligación y devuelta
+        const conf = payRes.data.confirmacion_pasarela;
+        assert.equal(conf.order_id, 'ORD_CORP_555');
+        assert.equal(conf.payment_id, 'PAY_CORP_999');
+        assert.equal(conf.payment_type_id, 'debit_card');
+        assert.equal(conf.last_four_digits, '0604');
+        assert.deepEqual(payRes.data.obligacion.confirmacion_pasarela, conf);
+        assert.equal(payRes.data.obligacion.estado, 'pagado');
+
+        // Verificar que el comprobante PDF certificado se generó y es descargable
+        const pdfRes = await fetch(baseUrl + '/api/obligaciones/4/comprobante', {
+            headers: { Cookie: loginAsist.cookie }
+        });
+        assert.equal(pdfRes.status, 200);
+        assert.match(pdfRes.headers.get('content-type') || '', /application\/pdf/);
+
+        // Gerente elimina la tarjeta corporativa guardada
+        const delCardRes = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'DELETE',
+            cookie: loginGerente.cookie
+        });
+        assert.equal(delCardRes.status, 200);
+
+        const afterDel = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', { cookie: loginGerente.cookie });
+        assert.equal(afterDel.status, 200);
+        assert.equal(afterDel.data.tarjeta, null);
     } finally {
+        mp.resetFetchImpl();
         await new Promise(resolve => server.close(resolve));
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }

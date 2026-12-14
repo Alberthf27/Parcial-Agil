@@ -109,6 +109,7 @@ function renderAppView() {
     const navButtons = {
         asistente: document.getElementById('nav-btn-asistente'),
         gerente: document.getElementById('nav-btn-gerente'),
+        proveedores: document.getElementById('nav-btn-proveedores'),
         anual: document.getElementById('ver-anual'),
         config: document.getElementById('mp-configurar'),
         auditoria: document.getElementById('nav-btn-auditoria'),
@@ -118,6 +119,7 @@ function renderAppView() {
     const sections = {
         asistente: moduleAsistente,
         gerente: moduleGerente,
+        proveedores: document.getElementById('module-proveedores'),
         anual: document.getElementById('module-anual'),
         config: document.getElementById('module-config'),
         auditoria: document.getElementById('module-auditoria'),
@@ -127,8 +129,9 @@ function renderAppView() {
     const titles = {
         asistente: 'Control de Obligaciones y Pagos',
         gerente: 'Panel de deudas y reportes',
+        proveedores: 'Catálogo de Proveedores',
         anual: 'Evolución Anual (12 Meses)',
-        config: 'Configuración · Pasarela y Correo',
+        config: 'Configuración · Tarjeta Corporativa y Correo',
         auditoria: 'Auditoría de Movimientos',
         usuarios: 'Gestión de Usuarios y Cuentas'
     };
@@ -163,6 +166,8 @@ function renderAppView() {
             window.GerenteModule.init();
         } else if (target === 'asistente' && window.AsistenteModule?.init) {
             window.AsistenteModule.init();
+        } else if (target === 'proveedores' && window.ProveedoresModule?.cargar) {
+            window.ProveedoresModule.cargar();
         } else if (target === 'anual' && window.Deudas?.cargarAnual) {
             window.Deudas.cargarAnual();
         } else if (target === 'config') {
@@ -181,6 +186,7 @@ function renderAppView() {
 
     window.switchAppModule = switchModule;
     if (window.AdminModules?.bindEvents) window.AdminModules.bindEvents();
+    if (window.ProveedoresModule?.bindEvents) window.ProveedoresModule.bindEvents();
 
     if (user.rol === 'gerente') {
         Object.entries(navButtons).forEach(([key, btn]) => {

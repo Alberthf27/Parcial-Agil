@@ -173,12 +173,14 @@ function readLocalDb() {
             if (!fs.existsSync(dataDir)) {
                 fs.mkdirSync(dataDir, { recursive: true });
             }
-            const initial = { usuarios: [], obligaciones: [] };
+            const initial = { usuarios: [], obligaciones: [], proveedores: [] };
             fs.writeFileSync(localDbPath, JSON.stringify(initial, null, 2), 'utf8');
             return initial;
         }
         const raw = fs.readFileSync(localDbPath, 'utf8');
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        parsed.proveedores ??= [];
+        return parsed;
     } catch (e) {
         console.error('Error leyendo base local:', e);
         throw e;
@@ -205,10 +207,19 @@ function initLocalDb() {
         changed = true;
     }
 
+    if (!Array.isArray(db.proveedores)) {
+        db.proveedores = [];
+        changed = true;
+    }
+
     if (!db.obligaciones || db.obligaciones.length === 0) {
         const seed = getSampleObligaciones();
         db.obligaciones = seed.map((item, idx) => ({
             id: idx + 1,
+            proveedor_id: null,
+            tipo_programacion: 'unico',
+            recurrencia_id: null,
+            confirmacion_pasarela: null,
             ...item,
             created_at: new Date().toISOString()
         }));
@@ -247,6 +258,11 @@ function executeLocalQuery(sqlText, params = []) {
         return {rows: text.includes('where id =') ?
             db.obligaciones.filter(o => o.id === Number(params[0])) : db.obligaciones};
     }
+
+    if (text.includes('from proveedores')) {
+        return {rows: text.includes('where id =') ?
+            (db.proveedores || []).filter(p => p.id === Number(params[0])) : (db.proveedores || [])};
+    }
     throw new Error('Consulta local no admitida');
 }
 
@@ -274,25 +290,155 @@ async function nombresProveedor(ruc, id) {
         o.id !== id && o.estado !== 'anulado').map(o => o.beneficiario);
 }
 
+// ----------------- CATÁLOGO DE PROVEEDORES (POSTGRES + FALLBACK LOCAL) -----------------
+
+async function listarProveedores({ soloActivos = false, q = '' } = {}) {
+    const filtro = String(q || '').trim().toLowerCase();
+    if (usePostgres) {
+        const conds = [];
+        const params = [];
+        if (soloActivos) conds.push('activo = TRUE');
+        if (filtro) {
+            params.push(`%${filtro}%`);
+            const p = `$${params.length}`;
+            conds.push(`(LOWER(ruc) LIKE ${p} OR LOWER(razon_social) LIKE ${p} OR LOWER(COALESCE(nombre_comercial,'')) LIKE ${p} OR LOWER(COALESCE(banco,'')) LIKE ${p})`);
+        }
+        const where = conds.length ? 'WHERE ' + conds.join(' AND ') : '';
+        const { rows } = await query(`SELECT * FROM proveedores ${where} ORDER BY activo DESC, razon_social ASC, id ASC`, params);
+        return rows;
+    }
+    let lista = [...(readLocalDb().proveedores || [])];
+    if (soloActivos) lista = lista.filter(p => p.activo !== false);
+    if (filtro) {
+        lista = lista.filter(p =>
+            (p.ruc || '').toLowerCase().includes(filtro) ||
+            (p.razon_social || '').toLowerCase().includes(filtro) ||
+            (p.nombre_comercial || '').toLowerCase().includes(filtro) ||
+            (p.banco || '').toLowerCase().includes(filtro)
+        );
+    }
+    return lista.sort((a, b) => Number(b.activo !== false) - Number(a.activo !== false) ||
+        (a.razon_social || '').localeCompare(b.razon_social || '') || a.id - b.id);
+}
+
+async function obtenerProveedor(id) {
+    const num = Number(id);
+    if (!Number.isSafeInteger(num) || num <= 0) return null;
+    if (usePostgres) {
+        return (await query('SELECT * FROM proveedores WHERE id = $1', [num])).rows[0] || null;
+    }
+    return (readLocalDb().proveedores || []).find(p => p.id === num) || null;
+}
+
+async function obtenerProveedorPorRuc(ruc) {
+    const limpio = String(ruc || '').trim();
+    if (!limpio) return null;
+    if (usePostgres) {
+        return (await query('SELECT * FROM proveedores WHERE ruc = $1 ORDER BY activo DESC, id DESC LIMIT 1', [limpio])).rows[0] || null;
+    }
+    const matches = (readLocalDb().proveedores || []).filter(p => p.ruc === limpio);
+    return matches.find(p => p.activo !== false) || matches[matches.length - 1] || null;
+}
+
+async function crearProveedor(datos) {
+    if (usePostgres) {
+        const { rows } = await query(
+            `INSERT INTO proveedores (ruc, razon_social, nombre_comercial, correo, telefono, banco, numero_cuenta, cci, codigo_pago_referencia)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+            [datos.ruc, datos.razon_social, datos.nombre_comercial, datos.correo, datos.telefono,
+                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia]
+        );
+        return rows[0];
+    }
+    const db = readLocalDb();
+    db.proveedores ??= [];
+    if (db.proveedores.some(p => p.activo !== false && p.ruc === datos.ruc)) {
+        conflicto('proveedores_ruc_activo_unico');
+    }
+    const id = Math.max(0, ...db.proveedores.map(p => p.id)) + 1;
+    const nuevo = { id, ...datos, activo: true, created_at: new Date().toISOString() };
+    db.proveedores.push(nuevo);
+    writeLocalDb(db);
+    return nuevo;
+}
+
+async function actualizarProveedor(id, datos) {
+    const num = Number(id);
+    if (usePostgres) {
+        const { rows } = await query(
+            `UPDATE proveedores
+             SET ruc=$2, razon_social=$3, nombre_comercial=$4, correo=$5, telefono=$6,
+                 banco=$7, numero_cuenta=$8, cci=$9, codigo_pago_referencia=$10
+             WHERE id=$1 RETURNING *`,
+            [num, datos.ruc, datos.razon_social, datos.nombre_comercial, datos.correo, datos.telefono,
+                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia]
+        );
+        return rows[0] || null;
+    }
+    const db = readLocalDb();
+    db.proveedores ??= [];
+    const item = db.proveedores.find(p => p.id === num);
+    if (!item) return null;
+    if (item.activo !== false && db.proveedores.some(p => p.id !== num && p.activo !== false && p.ruc === datos.ruc)) {
+        conflicto('proveedores_ruc_activo_unico');
+    }
+    Object.assign(item, datos);
+    writeLocalDb(db);
+    return item;
+}
+
+async function cambiarEstadoProveedor(id, activo) {
+    const num = Number(id);
+    const flag = Boolean(activo);
+    if (usePostgres) {
+        const { rows } = await query('UPDATE proveedores SET activo=$2 WHERE id=$1 RETURNING *', [num, flag]);
+        return rows[0] || null;
+    }
+    const db = readLocalDb();
+    db.proveedores ??= [];
+    const item = db.proveedores.find(p => p.id === num);
+    if (!item) return null;
+    if (flag && db.proveedores.some(p => p.id !== num && p.activo !== false && p.ruc === item.ruc)) {
+        conflicto('proveedores_ruc_activo_unico');
+    }
+    item.activo = flag;
+    writeLocalDb(db);
+    return item;
+}
+
 async function crear(filas, usuario) {
     if (usePostgres) {
         const result = await query(`INSERT INTO obligaciones
             (categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-             fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,creado_por)
+             fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,
+             proveedor_id,tipo_programacion,recurrencia_id,creado_por)
             SELECT categoria,tipo_comprobante,descripcion,beneficiario,ruc_beneficiario,monto,
-                   fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,$2
+                   fecha_emision,fecha_vencimiento,cuota_info,serie,numero,detalles,
+                   proveedor_id,COALESCE(tipo_programacion,'unico'),recurrencia_id,$2
             FROM json_populate_recordset(NULL::obligaciones, $1::json) RETURNING *`,
             [JSON.stringify(filas), usuario]);
         return result.rows;
     }
     const db = readLocalDb();
     let id = Math.max(0,...db.obligaciones.map(o => o.id));
+    const acumulado = [...db.obligaciones];
     const nuevas = filas.map(fila => {
-        verificarDuplicado(db.obligaciones, fila);
-        const registro = {...fila, id:++id, estado:'pendiente', creado_por:usuario, created_at:new Date().toISOString()};
-        db.obligaciones.push(registro);
+        verificarDuplicado(acumulado, fila);
+        const registro = {
+            proveedor_id: null,
+            tipo_programacion: 'unico',
+            recurrencia_id: null,
+            confirmacion_pasarela: null,
+            ...fila,
+            id: ++id,
+            estado: 'pendiente',
+            creado_por: usuario,
+            created_at: new Date().toISOString()
+        };
+        acumulado.push(registro);
         return registro;
     });
+    db.obligaciones = acumulado;
     writeLocalDb(db);
     return nuevas;
 }
@@ -302,7 +448,9 @@ async function actualizar(id, cambios, archivo, revision) {
     if (usePostgres) {
         // Solo se reciben claves construidas por el controlador.
         const campos = Object.keys(cambios).map((clave,i) => clave+' = $'+(i+2));
-        const params = [id, ...Object.entries(cambios).map(([k,v]) => k==='detalles' ? JSON.stringify(v) : v)];
+        const params = [id, ...Object.entries(cambios).map(([k,v]) =>
+            (k === 'detalles' || k === 'confirmacion_pasarela') ? (v == null ? null : JSON.stringify(v)) : v
+        )];
         const condicion = revision === undefined ? '' : ' AND revision=$'+params.push(revision);
         let sql = `UPDATE obligaciones SET ${campos.join(', ')}, updated_at=CURRENT_TIMESTAMP, revision=revision+1
                    WHERE id=$1 AND estado='pendiente'${condicion} RETURNING *`;
@@ -368,4 +516,9 @@ async function preferencias(prefijo) {
     return Object.fromEntries(Object.entries(preferenciasLocales()).filter(([k]) => k.startsWith(prefijo)));
 }
 
-module.exports = {guardar, preferencias, cerrar: () => pool?.end?.(), initDatabase, query, nombresProveedor, crear, actualizar, comprobante, isPostgres: () => usePostgres};
+module.exports = {
+    guardar, preferencias, cerrar: () => pool?.end?.(), initDatabase, query,
+    nombresProveedor, crear, actualizar, comprobante,
+    listarProveedores, obtenerProveedor, obtenerProveedorPorRuc, crearProveedor, actualizarProveedor, cambiarEstadoProveedor,
+    isPostgres: () => usePostgres
+};

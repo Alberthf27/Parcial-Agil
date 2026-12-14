@@ -345,3 +345,146 @@ test('Filtro por emisión, préstamo con interés compuesto y persistencia VAPID
     assert.ok(vapidPrefs['vapid:keys']?.privateKey);
 });
 
+test('Proceso 1: Catálogo de Proveedores CRUD, permisos y validación RUC SUNAT módulo 11', async () => {
+    const { validarRucSunat } = require('../src/validacion');
+    // Prefijos válidos 10, 15, 16, 17, 20 con dígito verificador correcto
+    for (const okRuc of ['20100047218', '20331898971', '10445566778', '15123456782', '16123456789', '17123456785']) {
+        assert.equal(validarRucSunat(okRuc), true, 'Debe aceptar RUC válido ' + okRuc);
+    }
+    // RUC con dígito verificador incorrecto o prefijo inválido
+    for (const badRuc of ['20100047219', '16123456780', '30100047218', '12345678', '2010004721A']) {
+        assert.equal(validarRucSunat(badRuc), false, 'Debe rechazar RUC inválido ' + badRuc);
+    }
+
+    const nuevoProv = {
+        ruc: '16123456789',
+        razon_social: 'Suministros Andinos S.A.C.',
+        nombre_comercial: 'Andinos Tech',
+        correo: 'cobranzas@andinos.pe',
+        telefono: '987654321',
+        banco: 'BCP',
+        numero_cuenta: '191-9876543-0-11',
+        cci: '00219100987654301122',
+        codigo_pago_referencia: 'PROV-001'
+    };
+
+    // Asistente no puede crear proveedores
+    assert.equal((await api('proveedores', nuevoProv, asistente, 'POST')).status, 403);
+
+    // Gerente rechaza RUC módulo 11 inválido y CCI distinto de 20 dígitos
+    assert.equal((await api('proveedores', { ...nuevoProv, ruc: '16123456780' }, gerente, 'POST')).status, 400);
+    assert.equal((await api('proveedores', { ...nuevoProv, cci: '12345' }, gerente, 'POST')).status, 400);
+
+    // Gerente crea proveedor válido
+    const creadoRes = await api('proveedores', nuevoProv, gerente, 'POST');
+    assert.equal(creadoRes.status, 201);
+    const { proveedor: prov } = await creadoRes.json();
+    assert.equal(prov.ruc, '16123456789');
+    assert.equal(prov.cci, '00219100987654301122');
+    assert.equal(prov.activo, true);
+
+    // Duplicado activo bloqueado con 409
+    assert.equal((await api('proveedores', nuevoProv, gerente, 'POST')).status, 409);
+
+    // Gerente edita proveedor; asistente no puede editar ni archivar
+    assert.equal((await api(`proveedores/${prov.id}`, { ...nuevoProv, banco: 'BBVA' }, asistente, 'PUT')).status, 403);
+    assert.equal((await api(`proveedores/${prov.id}/estado`, { activo: false }, asistente, 'PATCH')).status, 403);
+
+    const editRes = await api(`proveedores/${prov.id}`, { ...nuevoProv, banco: 'BBVA' }, gerente, 'PUT');
+    assert.equal(editRes.status, 200);
+    assert.equal((await editRes.json()).proveedor.banco, 'BBVA');
+
+    // Asistente puede listar activos
+    const listAsist1 = await (await api('proveedores', null, asistente)).json();
+    assert.ok(listAsist1.proveedores.some(p => p.id === prov.id));
+
+    // Archivar proveedor: asistente deja de verlo; gerente sí puede crear uno nuevo con ese RUC o reactivarlo
+    const archRes = await api(`proveedores/${prov.id}/estado`, { activo: false }, gerente, 'PATCH');
+    assert.equal(archRes.status, 200);
+    assert.equal((await archRes.json()).proveedor.activo, false);
+
+    const listAsist2 = await (await api('proveedores', null, asistente)).json();
+    assert.equal(listAsist2.proveedores.some(p => p.id === prov.id), false);
+
+    // Reactivar proveedor
+    const actRes = await api(`proveedores/${prov.id}/estado`, { activo: true }, gerente, 'PATCH');
+    assert.equal(actRes.status, 200);
+    assert.equal((await actRes.json()).proveedor.activo, true);
+});
+
+test('Proceso 2: Generación de deudas recurrentes con fechas fin de mes y visibilidad por defecto', async () => {
+    const { sumarMeses } = require('../src/validacion');
+    assert.equal(sumarMeses('2026-01-31', 1), '2026-02-28');
+    assert.equal(sumarMeses('2028-01-31', 1), '2028-02-29');
+    assert.equal(sumarMeses('2026-03-31', 1), '2026-04-30');
+    assert.equal(sumarMeses('2026-01-31', 2), '2026-03-31');
+
+    // Crear proveedor activo para vincular (RUC SUNAT válido distinto a la semilla)
+    const pRes = await api('proveedores', {
+        ruc: '17123456785',
+        razon_social: 'Proveedor Recurrente S.A.C.',
+        banco: 'BCP',
+        numero_cuenta: '191-0001112-0-99',
+        cci: '00219100000111209901'
+    }, gerente, 'POST');
+    assert.equal(pRes.status, 201);
+    const { proveedor: prov } = await pRes.json();
+
+    // Rechaza cantidad_periodos fuera de 2..12 o frecuencia inválida
+    assert.equal((await api('obligaciones', {
+        categoria: 'proveedores',
+        tipo_comprobante: 'Factura Electrónica',
+        descripcion: 'Mantenimiento mensual recurrente',
+        beneficiario: prov.razon_social,
+        ruc_beneficiario: prov.ruc,
+        proveedor_id: prov.id,
+        tipo_programacion: 'recurrente',
+        frecuencia: 'semanal',
+        cantidad_periodos: 4,
+        monto: '450.00',
+        fecha_emision: hoy,
+        fecha_vencimiento: hoy
+    })).status, 400);
+
+    // Crear deuda recurrente de 4 periodos mensuales
+    const recRes = await api('obligaciones', {
+        categoria: 'proveedores',
+        tipo_comprobante: 'Factura Electrónica',
+        descripcion: 'Licencia Cloud Recurrente',
+        beneficiario: prov.razon_social,
+        ruc_beneficiario: prov.ruc,
+        proveedor_id: prov.id,
+        tipo_programacion: 'recurrente',
+        frecuencia: 'mensual',
+        cantidad_periodos: 4,
+        monto: '450.00',
+        fecha_emision: hoy,
+        fecha_vencimiento: hoy
+    });
+    assert.equal(recRes.status, 201);
+    const { obligaciones: cuotas } = await recRes.json();
+    assert.equal(cuotas.length, 4);
+    assert.equal(cuotas[0].tipo_programacion, 'recurrente');
+    assert.equal(cuotas[0].proveedor_id, prov.id);
+    assert.equal(cuotas[0].cuota_info, 'Recurrente 1 de 4');
+    assert.equal(cuotas[3].cuota_info, 'Recurrente 4 de 4');
+    assert.ok(cuotas[0].recurrencia_id && cuotas.every(c => c.recurrencia_id === cuotas[0].recurrencia_id));
+    assert.equal(cuotas[1].fecha_vencimiento, sumarMeses(hoy, 1));
+    assert.equal(cuotas[2].fecha_vencimiento, sumarMeses(hoy, 2));
+    assert.equal(cuotas[3].fecha_vencimiento, sumarMeses(hoy, 3));
+
+    // El filtro por defecto (mes actual + vencidas) muestra solo la 1ra cuota (mes actual)
+    const defList = await (await api('obligaciones?q=Licencia%20Cloud%20Recurrente')).json();
+    assert.equal(defList.total, 1);
+    assert.equal(defList.obligaciones[0].cuota_info, 'Recurrente 1 de 4');
+
+    // Al activar vista=futuras aparecen las 3 cuotas futuras
+    const futList = await (await api('obligaciones?vista=futuras&q=Licencia%20Cloud%20Recurrente')).json();
+    assert.equal(futList.total, 3);
+    assert.deepEqual(futList.obligaciones.map(o => o.cuota_info), [
+        'Recurrente 2 de 4',
+        'Recurrente 3 de 4',
+        'Recurrente 4 de 4'
+    ]);
+});
+

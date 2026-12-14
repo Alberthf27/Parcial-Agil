@@ -25,13 +25,20 @@ window.AdminModules = (() => {
     }
 
     const ETIQUETAS_ACCION = {
-        'pago.mercadopago': { texto: 'Pago Mercado Pago', clase: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+        'pago.mercadopago': { texto: 'Pago Tarjeta (MP)', clase: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
         'pago.voucher': { texto: 'Pago con Voucher', clase: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
         'deuda.creada': { texto: 'Deuda creada', clase: 'bg-blue-50 text-blue-700 border-blue-200' },
+        'deuda.recurrente': { texto: 'Deuda recurrente', clase: 'bg-violet-50 text-violet-700 border-violet-200' },
         'prestamo.creado': { texto: 'Préstamo creado', clase: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
         'deuda.editada': { texto: 'Deuda editada', clase: 'bg-amber-50 text-amber-800 border-amber-200' },
         'deuda.anulada': { texto: 'Deuda anulada', clase: 'bg-rose-50 text-rose-700 border-rose-200' },
+        'proveedor.creado': { texto: 'Proveedor creado', clase: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+        'proveedor.editado': { texto: 'Proveedor editado', clase: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
+        'proveedor.archivado': { texto: 'Proveedor archivado', clase: 'bg-amber-50 text-amber-800 border-amber-200' },
+        'proveedor.activado': { texto: 'Proveedor activado', clase: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
         'config.mercadopago': { texto: 'Config. Mercado Pago', clase: 'bg-purple-50 text-purple-800 border-purple-200' },
+        'config.tarjeta_guardada': { texto: 'Tarjeta guardada', clase: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+        'config.tarjeta_eliminada': { texto: 'Tarjeta eliminada', clase: 'bg-rose-50 text-rose-700 border-rose-200' },
         'config.smtp': { texto: 'Config. Correo SMTP', clase: 'bg-sky-50 text-sky-800 border-sky-200' },
         'reporte.enviado': { texto: 'PDF Enviado', clase: 'bg-teal-50 text-teal-800 border-teal-200' },
         'usuario.creado': { texto: 'Usuario creado', clase: 'bg-slate-100 text-slate-800 border-slate-300' },

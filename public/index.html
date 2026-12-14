@@ -108,6 +108,10 @@
                             <span>Dashboard</span>
                         </div>
                     </button>
+                    <button id="nav-btn-proveedores" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="building-2" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Proveedores</span>
+                    </button>
                     <button id="ver-anual" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
                         <i data-lucide="bar-chart-3" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
                         <span>Evolución anual</span>
@@ -265,6 +269,7 @@
                                 <!-- Modo de Filtro Temporal -->
                                 <select id="filtro-modo-asistente" title="Criterio del filtro por mes y año" class="px-2 py-1.5 rounded bg-blue-50 border border-blue-300 text-xs text-blue-900 font-semibold">
                                     <option value="actual" selected>Corte: pendientes hasta el mes</option>
+                                    <option value="futuras">Programadas futuras (meses sig.)</option>
                                     <option value="periodo">Solo vencen en ese mes</option>
                                     <option value="emision">Por fecha de emisión</option>
                                 </select>
@@ -586,6 +591,105 @@
                 </section>
 
                 <!-- ========================================== -->
+                <!-- MÓDULO: CATÁLOGO DE PROVEEDORES            -->
+                <!-- ========================================== -->
+                <section id="module-proveedores" class="hidden flex-1 overflow-y-auto">
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 max-w-7xl">
+                        <div class="xl:col-span-2 bento-card overflow-hidden flex flex-col">
+                            <div class="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                                <h2 class="text-sm font-bold text-slate-900">Catálogo de Proveedores</h2>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <input type="text" id="buscador-proveedores" placeholder="Buscar RUC, razón social, banco..."
+                                        class="px-3 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-800 w-56">
+                                    <select id="filtro-estado-proveedores" class="px-2.5 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
+                                        <option value="todos">Todos</option>
+                                        <option value="activos" selected>Solo activos</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left dense-table text-slate-800">
+                                    <thead class="bg-slate-50">
+                                        <tr>
+                                            <th class="w-28">RUC</th>
+                                            <th>Proveedor / Contacto</th>
+                                            <th>Datos Bancarios / Referencia</th>
+                                            <th class="w-24">Estado</th>
+                                            <th class="w-36 text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tabla-proveedores"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bento-card p-5 space-y-3 h-fit">
+                            <h3 id="prov-form-titulo" class="text-sm font-bold text-slate-900 border-b border-slate-200 pb-2.5">Nuevo proveedor</h3>
+                            <form id="form-proveedor-admin" class="space-y-2.5 text-xs">
+                                <input type="hidden" id="prov-form-id">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">RUC (11 dígitos SUNAT) *</label>
+                                    <input id="prov-ruc" type="text" required maxlength="11" inputmode="numeric" placeholder="20100047218"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Razón social *</label>
+                                    <input id="prov-razon" type="text" required minlength="2" maxlength="150" placeholder="Distribuidora Industrial Lima S.A.C."
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Nombre comercial</label>
+                                    <input id="prov-comercial" type="text" maxlength="150" placeholder="Opcional"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Correo</label>
+                                        <input id="prov-correo" type="email" maxlength="120" placeholder="pagos@proveedor.pe"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Teléfono</label>
+                                        <input id="prov-telefono" type="tel" maxlength="30" placeholder="987654321"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Banco</label>
+                                        <input id="prov-banco" type="text" maxlength="80" placeholder="BCP / BBVA / Interbank"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">N° Cuenta</label>
+                                        <input id="prov-cuenta" type="text" maxlength="40" placeholder="191-1234567-0-12"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">CCI (20 dígitos, opcional)</label>
+                                    <input id="prov-cci" type="text" maxlength="20" inputmode="numeric" placeholder="00219100123456701250"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Código de pago / Referencia</label>
+                                    <input id="prov-ref" type="text" maxlength="60" placeholder="Opcional"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                </div>
+                                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                                    <button type="button" id="btn-prov-cancelar" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs text-slate-600 hover:bg-slate-100">
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" id="btn-prov-guardar" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 text-xs">
+                                        Guardar proveedor
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================== -->
                 <!-- MÓDULO 3: EVOLUCIÓN ANUAL (12 MESES)       -->
                 <!-- ========================================== -->
                 <section id="module-anual" class="hidden flex-1 flex flex-col gap-3 min-h-0 overflow-y-auto">
@@ -614,29 +718,86 @@
                 </section>
 
                 <!-- ========================================== -->
-                <!-- MÓDULO 4: CONFIGURACIÓN (MP + SMTP)        -->
+                <!-- MÓDULO 4: CONFIGURACIÓN (MP + TARJETA + SMTP) -->
                 <!-- ========================================== -->
-                <section id="module-config" class="hidden flex-1 overflow-y-auto">
+                <section id="module-config" class="hidden flex-1 overflow-y-auto space-y-4">
+                    <!-- Bloque Superior: Tarjeta Corporativa Pre-configurada (PCI-DSS) -->
+                    <div id="mp-tarjeta-card" class="bento-card p-5 space-y-4 max-w-6xl">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="shield-check" class="w-4.5 h-4.5 text-emerald-600"></i>
+                                <h2 class="font-bold text-sm text-slate-900">Tarjeta Corporativa Pre-configurada</h2>
+                            </div>
+                            <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">
+                                <i data-lucide="lock" class="w-3 h-3"></i>
+                                <span>Tokenizada PCI-DSS</span>
+                            </span>
+                        </div>
+
+                        <!-- Vista cuando hay tarjeta guardada -->
+                        <div id="mp-tarjeta-guardada-view" class="hidden flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div class="flex-1 max-w-md rounded-xl bg-slate-900 text-white p-4 shadow-md border border-slate-700 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span id="mp-tarjeta-brand" class="text-xs font-bold uppercase tracking-wider text-emerald-300">Visa · Crédito</span>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">PCI-DSS</span>
+                                </div>
+                                <div id="mp-tarjeta-last4" class="font-mono text-lg tracking-widest font-semibold">•••• •••• •••• 0000</div>
+                                <div class="flex items-end justify-between text-xs pt-1 border-t border-slate-800">
+                                    <div>
+                                        <span class="block text-[10px] uppercase text-slate-400">Titular</span>
+                                        <span id="mp-tarjeta-titular" class="font-medium">—</span>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="block text-[10px] uppercase text-slate-400">Vence</span>
+                                        <span id="mp-tarjeta-exp" class="font-mono">—</span>
+                                    </div>
+                                </div>
+                                <div class="text-[11px] text-slate-400 truncate">Correo MP: <span id="mp-tarjeta-correo" class="text-slate-200"></span></div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-2">
+                                <button type="button" id="mp-btn-reemplazar-tarjeta" class="px-3.5 py-2 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800">
+                                    Reemplazar tarjeta
+                                </button>
+                                <button type="button" id="mp-btn-eliminar-tarjeta" class="px-3.5 py-2 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700">
+                                    Eliminar tarjeta
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Vista para registrar / reemplazar tarjeta vía MP SDK -->
+                        <div id="mp-tarjeta-form-view" class="space-y-3 max-w-xl">
+                            <div class="flex flex-wrap items-end gap-2">
+                                <div class="flex-1 min-w-[220px]">
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo asociado al cliente Mercado Pago</label>
+                                    <input id="mp-tarjeta-email-input" type="email" placeholder="gerencia@empresa.pe"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <button type="button" id="mp-btn-cancelar-reemplazo" class="hidden px-3 py-2 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                    Cancelar
+                                </button>
+                            </div>
+                            <div id="mp-save-card-brick-container"></div>
+                            <p id="mp-tarjeta-aviso" role="status" class="text-xs text-rose-700 font-medium"></p>
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
                         <!-- Card Mercado Pago -->
                         <div class="bento-card p-5 space-y-4">
                             <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
                                 <div class="flex items-center gap-2">
                                     <i data-lucide="credit-card" class="w-4.5 h-4.5 text-emerald-600"></i>
-                                    <h2 class="font-bold text-sm text-slate-900">Pasarela Mercado Pago</h2>
+                                    <h2 class="font-bold text-sm text-slate-900">Credenciales Mercado Pago</h2>
                                 </div>
                                 <span id="mp-creds-estado" class="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">Verificando...</span>
                             </div>
 
                             <form id="mp-form-ajustes" class="space-y-3.5 text-xs">
-                                <div class="grid grid-cols-2 gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50">
-                                    <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
-                                        <input type="checkbox" value="yape" class="rounded">
-                                        <span>Yape</span>
-                                    </label>
+                                <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
                                     <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
                                         <input type="checkbox" value="tarjeta" class="rounded">
-                                        <span>Tarjeta crédito / débito</span>
+                                        <span>Habilitar pago directo a proveedores solo con Tarjeta (crédito / débito)</span>
                                     </label>
                                 </div>
 
@@ -656,7 +817,7 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div>
                                         <label class="block font-semibold text-slate-700 mb-1">Etiqueta de cuenta</label>
-                                        <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa •••• 0604 / Yape Gerencia"
+                                        <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa Corporativa Gerencia"
                                             class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
                                     </div>
                                     <div>
@@ -877,6 +1038,47 @@
                     </div>
                 </div>
 
+                <div id="container-crear-proveedor" class="hidden p-2.5 rounded bg-blue-50/70 border border-blue-200">
+                    <label class="block text-[10px] font-bold uppercase text-blue-900 mb-1">Proveedor del catálogo (autocompleta datos)</label>
+                    <select id="crear-proveedor-id" class="w-full px-2.5 py-1.5 rounded bg-white border border-blue-300 text-xs text-slate-900 font-medium">
+                        <option value="">— Ingresar manualmente —</option>
+                    </select>
+                </div>
+
+                <div id="container-programacion" class="p-2.5 rounded bg-slate-50 border border-slate-200 space-y-2">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <span class="text-[10px] font-bold uppercase text-slate-600">Programación de deuda</span>
+                        <div class="flex items-center gap-2 text-xs">
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-white cursor-pointer font-semibold text-slate-800">
+                                <input type="radio" name="crear-programacion" id="crear-prog-unico" value="unico" checked class="text-blue-600">
+                                <span>Pago único</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-slate-300 bg-white cursor-pointer font-semibold text-blue-800">
+                                <input type="radio" name="crear-programacion" id="crear-prog-recurrente" value="recurrente" class="text-blue-600">
+                                <span>Recurrente</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div id="container-recurrente" class="hidden pt-2 border-t border-slate-200 space-y-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Frecuencia</label>
+                                <select id="crear-frecuencia" class="w-full px-2 py-1.5 rounded bg-white border border-slate-300 text-xs font-semibold text-slate-800">
+                                    <option value="mensual" selected>Mensual</option>
+                                    <option value="bimestral">Bimestral</option>
+                                    <option value="trimestral">Trimestral</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Cantidad de periodos (2 a 12)</label>
+                                <input type="number" id="crear-periodos" min="2" max="12" value="6"
+                                    class="w-full px-2 py-1.5 rounded bg-white border border-slate-300 text-xs font-mono font-bold text-slate-800">
+                            </div>
+                        </div>
+                        <p id="crear-recurrente-preview" class="text-[11px] font-medium text-blue-800 bg-blue-50 border border-blue-200 rounded px-2.5 py-1.5"></p>
+                    </div>
+                </div>
+
                 <div id="crear-identidad" class="grid grid-cols-3 gap-2 text-xs font-semibold text-slate-700">
                     <label>Serie
                         <input id="crear-serie" placeholder="F001" autocomplete="off"
@@ -1068,21 +1270,21 @@
                 </div>
                 <div id="mp-modal-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold">
                     <button type="button" id="mp-modal-tab-directo" class="rounded py-1.5 px-2 bg-blue-600 text-white transition-subtle">
-                        Pago directo (MP)
+                        Pago directo con Tarjeta
                     </button>
                     <button type="button" id="mp-modal-tab-voucher" class="rounded py-1.5 px-2 text-slate-600 hover:text-slate-900 transition-subtle">
                         Subir voucher externo
                     </button>
                 </div>
-                <div id="mp-proveedor-box" class="hidden p-3 rounded bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
+                <div id="mp-proveedor-box" class="hidden p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <strong class="text-blue-900">Mercado Pago</strong>
+                        <strong class="text-blue-900">Pago Directo · Tarjeta Corporativa</strong>
                         <span id="mp-modo-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800"></span>
                     </div>
-                    <p class="text-[11px] text-blue-900/90">Comprobante PDF automático al aprobarse.</p>
-                    <p id="mp-nota-config" class="text-[11px] text-blue-800 font-medium hidden"></p>
-                    <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 transition-subtle shadow-2xs">
-                        Pagar con Yape o Tarjeta
+                    <p class="text-[11px] text-blue-900/90">Genera comprobante PDF certificado y guarda la confirmación de pasarela automáticamente.</p>
+                    <p id="mp-nota-config" class="text-[11px] text-blue-800 font-semibold hidden"></p>
+                    <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2.5 transition-subtle shadow-2xs">
+                        Pagar con Tarjeta
                     </button>
                 </div>
                 <div id="pago-manual-fields" class="space-y-2.5">
@@ -1472,6 +1674,14 @@
                     </div>
                 </div>
 
+                <!-- Confirmación estructurada de Pasarela (JSON) -->
+                <details id="detalle-container-pasarela" class="hidden p-2.5 bg-slate-900 text-slate-100 rounded border border-slate-700">
+                    <summary class="cursor-pointer text-[11px] font-semibold text-emerald-300">
+                        Confirmación Pasarela Mercado Pago (JSON)
+                    </summary>
+                    <pre id="detalle-pasarela-json" class="mt-2 text-[11px] font-mono text-slate-200 overflow-x-auto whitespace-pre-wrap"></pre>
+                </details>
+
                 <!-- Anulación (si aplica) -->
                 <div id="detalle-container-anulacion" class="hidden p-2.5 bg-rose-50 rounded border border-rose-200 text-rose-900">
                     <div class="flex items-center gap-1.5 font-semibold text-[11px] mb-1">
@@ -1524,44 +1734,58 @@
     <dialog id="mp-orden" class="panel-deudas">
         <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 mb-3">
             <div class="min-w-0">
-                <h2 class="font-bold text-base text-slate-900">Pago a Proveedor</h2>
+                <h2 class="font-bold text-base text-slate-900">Pago Directo a Proveedor</h2>
                 <p id="mp-orden-empresa" class="text-xs text-slate-600 truncate"></p>
             </div>
             <form method="dialog"><button class="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
-        <div class="flex items-center justify-between p-3 rounded bg-slate-50 border border-slate-200 mb-3 text-xs">
-            <span class="font-semibold text-slate-700">Total a pagar</span>
-            <strong id="mp-orden-total" class="text-lg font-mono-numbers text-emerald-700">S/ 0.00</strong>
+
+        <!-- Datos del proveedor registrado -->
+        <div id="mp-orden-proveedor-info" class="p-3 rounded-lg bg-slate-50 border border-slate-200 mb-3 text-xs"></div>
+
+        <div class="flex items-center justify-between p-3 rounded-lg bg-emerald-50 border border-emerald-200 mb-4 text-xs">
+            <span class="font-semibold text-emerald-900">Importe total</span>
+            <strong id="mp-orden-total" class="text-lg font-mono-numbers text-emerald-800">S/ 0.00</strong>
         </div>
-        <div class="flex gap-2 mb-3">
-            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-2 text-xs font-semibold border border-slate-300">Yape</button>
-            <button type="button" id="mp-tab-tarjeta" class="flex-1 rounded px-3 py-2 text-xs font-semibold border border-slate-300">Tarjeta</button>
-        </div>
-        <div id="mp-panel-yape" class="hidden">
-            <form id="mp-form-yape" class="space-y-3 text-xs">
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Celular Yape</label>
-                    <input id="mp-yape-phone" type="tel" maxlength="9" inputmode="numeric" required placeholder="987654321"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs">
+
+        <!-- Vista 1: Tarjeta Corporativa Pre-configurada (solo CVV) -->
+        <div id="mp-panel-tarjeta-guardada" class="hidden space-y-3">
+            <div class="rounded-xl bg-slate-900 text-white p-4 border border-slate-700 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="mp-orden-saved-brand" class="font-bold uppercase tracking-wider text-emerald-300">Tarjeta</span>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Tokenizada PCI-DSS</span>
                 </div>
+                <div id="mp-orden-saved-last4" class="font-mono text-base font-semibold tracking-widest">•••• 0000</div>
+                <div id="mp-orden-saved-meta" class="text-[11px] text-slate-300"></div>
+            </div>
+
+            <form id="mp-form-saved-card" class="space-y-3 text-xs">
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Código de aprobación (6 dígitos)</label>
-                    <input id="mp-yape-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="123456"
-                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs">
+                    <label for="mp-saved-cvv" class="block font-semibold text-slate-700 mb-1">Código de seguridad (CVV)</label>
+                    <input id="mp-saved-cvv" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required placeholder="123"
+                        class="w-36 px-3 py-2 rounded border border-slate-300 font-mono text-sm tracking-widest text-slate-900 focus:border-blue-600 focus:outline-none">
                 </div>
-                <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Correo</label>
-                    <input id="mp-yape-email" type="email" required placeholder="pagador@empresa.pe"
-                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs">
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                    <button type="button" id="mp-btn-usar-otra-tarjeta" class="text-xs font-semibold text-slate-600 hover:text-slate-900 underline">
+                        Usar otra tarjeta
+                    </button>
+                    <button type="submit" id="mp-btn-confirmar-saved" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2.5 text-xs shadow-xs">
+                        Confirmar Pago
+                    </button>
                 </div>
-                <button type="submit" id="mp-btn-pagar-yape" class="w-full rounded bg-purple-700 hover:bg-purple-800 text-white font-semibold px-3 py-2.5">
-                    Pagar con Yape
-                </button>
             </form>
         </div>
-        <div id="mp-panel-tarjeta" class="hidden">
+
+        <!-- Vista 2: CardPayment Brick (otra tarjeta en vivo) -->
+        <div id="mp-panel-tarjeta" class="hidden space-y-2">
+            <div class="flex justify-end">
+                <button type="button" id="mp-btn-volver-guardada" class="hidden text-xs font-semibold text-blue-700 hover:underline">
+                    ← Usar tarjeta corporativa guardada
+                </button>
+            </div>
             <div id="mp-card-brick-container"></div>
         </div>
+
         <p id="mp-orden-estado" role="status" class="text-xs text-rose-700 font-medium mt-3"></p>
     </dialog>
     <template id="linea-comprobante">
@@ -1575,6 +1799,7 @@
     </template>
     <script src="/js/desglose.js"></script>
     <script src="/js/api.js"></script>
+    <script src="/js/proveedores.js"></script>
     <script src="/js/auth.js"></script>
     <script src="/js/asistente.js"></script>
     <script src="/js/gerente.js"></script>

@@ -76,15 +76,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS pago_operacion_unica
 ALTER TABLE obligaciones
     ADD COLUMN IF NOT EXISTS serie VARCHAR(4),
     ADD COLUMN IF NOT EXISTS numero VARCHAR(8);
-IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
-               AND conname = 'identidad_comprobante_valida') THEN
-    ALTER TABLE obligaciones ADD CONSTRAINT identidad_comprobante_valida CHECK (
-        (serie IS NULL AND numero IS NULL) OR
-        (serie IS NOT NULL AND numero IS NOT NULL AND ruc_beneficiario IS NOT NULL
-         AND tipo_comprobante IS NOT NULL AND ruc_beneficiario ~ '^(10|15|17|20)[0-9]{9}$'
-         AND serie ~ '^[A-Z0-9]{4}$' AND numero ~ '^[0-9]{8}$' AND numero <> '00000000')
-    );
-END IF;
+ALTER TABLE obligaciones DROP CONSTRAINT IF EXISTS identidad_comprobante_valida;
+ALTER TABLE obligaciones ADD CONSTRAINT identidad_comprobante_valida CHECK (
+    (serie IS NULL AND numero IS NULL) OR
+    (serie IS NOT NULL AND numero IS NOT NULL AND ruc_beneficiario IS NOT NULL
+     AND tipo_comprobante IS NOT NULL AND ruc_beneficiario ~ '^(10|15|16|17|20)[0-9]{9}$'
+     AND serie ~ '^[A-Z0-9]{4}$' AND numero ~ '^[0-9]{8}$' AND numero <> '00000000')
+);
 CREATE UNIQUE INDEX IF NOT EXISTS documento_unico
     ON obligaciones (ruc_beneficiario, tipo_comprobante, serie, numero)
     WHERE estado <> 'anulado' AND serie IS NOT NULL;
@@ -92,6 +90,39 @@ CREATE UNIQUE INDEX IF NOT EXISTS compromiso_sin_numero_unico
     ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento)
     WHERE estado <> 'anulado' AND serie IS NULL;
 DROP INDEX IF EXISTS compromiso_unico;
+
+-- 3. Catálogo de Proveedores (sin credenciales de pasarela)
+CREATE TABLE IF NOT EXISTS proveedores (
+    id SERIAL PRIMARY KEY,
+    ruc VARCHAR(11) NOT NULL,
+    razon_social VARCHAR(150) NOT NULL,
+    nombre_comercial VARCHAR(150) DEFAULT NULL,
+    correo VARCHAR(120) DEFAULT NULL,
+    telefono VARCHAR(30) DEFAULT NULL,
+    banco VARCHAR(80) DEFAULT NULL,
+    numero_cuenta VARCHAR(40) DEFAULT NULL,
+    cci VARCHAR(20) DEFAULT NULL,
+    codigo_pago_referencia VARCHAR(60) DEFAULT NULL,
+    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS proveedores_ruc_activo_unico
+    ON proveedores (ruc) WHERE activo = TRUE;
+
+-- Columnas de vinculación con proveedor, programación recurrente y confirmación de pasarela
+ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS proveedor_id INTEGER REFERENCES proveedores(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS tipo_programacion VARCHAR(20) NOT NULL DEFAULT 'unico',
+    ADD COLUMN IF NOT EXISTS recurrencia_id VARCHAR(40) DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS confirmacion_pasarela JSONB DEFAULT NULL;
+IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
+               AND conname = 'obligaciones_tipo_programacion_check') THEN
+    ALTER TABLE obligaciones
+        ADD CONSTRAINT obligaciones_tipo_programacion_check CHECK (tipo_programacion IN ('unico', 'recurrente'));
+END IF;
+CREATE INDEX IF NOT EXISTS idx_obligaciones_proveedor ON obligaciones(proveedor_id);
+CREATE INDEX IF NOT EXISTS idx_obligaciones_recurrencia ON obligaciones(recurrencia_id);
+
 CREATE TABLE IF NOT EXISTS preferencias (
     clave TEXT PRIMARY KEY,
     valor JSONB NOT NULL

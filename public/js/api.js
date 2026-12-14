@@ -114,5 +114,47 @@ const API = {
 
     getExportCsvUrl: (mes, anio) => {
         return `/api/dashboard/export/csv?mes=${mes || ''}&anio=${anio || ''}`;
+    },
+
+    // 5. Catálogo de Proveedores
+    getProveedores: async ({ activo, q } = {}) => {
+        const params = new URLSearchParams();
+        if (activo === true) params.set('activo', 'true');
+        if (q && q.trim()) params.set('q', q.trim());
+        const qs = params.toString();
+        const res = await solicitar('/api/proveedores' + (qs ? '?' + qs : ''));
+        return await res.json();
+    },
+
+    getProveedor: async (id) => {
+        const res = await solicitar(`/api/proveedores/${id}`);
+        return await res.json();
+    },
+
+    crearProveedor: async (datos) => {
+        const res = await solicitar('/api/proveedores', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datos)
+        });
+        return await res.json();
+    },
+
+    actualizarProveedor: async (id, datos) => {
+        const res = await solicitar(`/api/proveedores/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(datos)
+        });
+        return await res.json();
+    },
+
+    cambiarEstadoProveedor: async (id, activo) => {
+        const res = await solicitar(`/api/proveedores/${id}/estado`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activo: Boolean(activo) })
+        });
+        return await res.json();
     }
 };

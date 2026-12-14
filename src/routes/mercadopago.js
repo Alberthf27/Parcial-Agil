@@ -8,7 +8,9 @@ const { generarPDF } = require('../reportes');
 
 const CLAVE_CONFIG = 'mp:medios_admin';
 const CLAVE_CREDS = 'mp:credenciales';
-const MEDIOS_VALIDOS = ['yape', 'tarjeta'];
+const CLAVE_TARJETA = 'mp:tarjeta_admin';
+const MEDIOS_VALIDOS = ['tarjeta'];
+const CAMPOS_PCI_PROHIBIDOS = ['cardNumber', 'card_number', 'pan', 'securityCode', 'security_code', 'cvv', 'cvc'];
 const ocupadas = new Set();
 
 async function exclusivo(id, fn) {
@@ -39,10 +41,33 @@ async function leerConfigAdmin() {
     };
 }
 
+async function leerTarjetaGuardada() {
+    const prefs = await db.preferencias(CLAVE_TARJETA);
+    const saved = prefs[CLAVE_TARJETA];
+    if (!saved || typeof saved !== 'object' || !saved.customerId || !saved.cardId) return null;
+    return saved;
+}
+
+function tarjetaPublica(t) {
+    if (!t) return null;
+    return {
+        cardId: t.cardId,
+        brand: t.brand,
+        lastFour: t.lastFour,
+        expirationMonth: t.expirationMonth,
+        expirationYear: t.expirationYear,
+        cardholderName: t.cardholderName,
+        paymentMethodId: t.paymentMethodId,
+        paymentTypeId: t.paymentTypeId,
+        email: t.email
+    };
+}
+
 router.get('/config', async (req, res, next) => {
     try {
         const creds = await leerCredsActivas();
         const config = await leerConfigAdmin();
+        const tarjeta = await leerTarjetaGuardada();
         const esGerente = req.session.usuario?.rol === 'gerente';
         res.json({
             habilitado: Boolean(creds),
@@ -52,7 +77,8 @@ router.get('/config', async (req, res, next) => {
             accessTokenMask: esGerente && creds ? mp.enmascarar(creds.accessToken) : null,
             medios: config.medios,
             notaAdmin: config.notaAdmin,
-            correoPagador: config.correoPagador
+            correoPagador: config.correoPagador,
+            tarjetaGuardada: tarjetaPublica(tarjeta)
         });
     } catch (e) {
         next(e);
@@ -61,9 +87,10 @@ router.get('/config', async (req, res, next) => {
 
 router.put('/config', async (req, res, next) => {
     try {
-        exigir(req.session.usuario?.rol === 'gerente', 'Solo el administrador/gerente puede configurar los medios de pago.', 403);
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el administrador/gerente puede configurar la pasarela.', 403);
         const { medios, notaAdmin, correoPagador, publicKey, accessToken, limpiarCredenciales } = req.body || {};
-        exigir(Array.isArray(medios) && medios.every(m => MEDIOS_VALIDOS.includes(m)), 'Medios de pago inválidos.');
+        exigir(Array.isArray(medios) && medios.every(m => MEDIOS_VALIDOS.includes(m)),
+            'Solo se admite el pago directo con tarjeta en la pasarela.');
         const correo = typeof correoPagador === 'string' ? correoPagador.trim().slice(0, 120) : '';
         if (correo) exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo), 'El correo del pagador configurado no es válido.');
         const nota = typeof notaAdmin === 'string' ? notaAdmin.trim().slice(0, 160) : '';
@@ -89,10 +116,11 @@ router.put('/config', async (req, res, next) => {
         }
 
         const creds = await leerCredsActivas();
+        const tarjeta = await leerTarjetaGuardada();
         await auditoria.registrar(
             req,
             'config.mercadopago',
-            `Medios: ${limpio.medios.join(', ') || 'ninguno'}${limpio.notaAdmin ? ` · ${limpio.notaAdmin}` : ''}${cambioCreds}`
+            `Tarjeta: ${limpio.medios.includes('tarjeta') ? 'habilitada' : 'deshabilitada'}${limpio.notaAdmin ? ` · ${limpio.notaAdmin}` : ''}${cambioCreds}`
         );
 
         res.json({
@@ -102,8 +130,121 @@ router.put('/config', async (req, res, next) => {
             origen: creds ? creds.origen : null,
             publicKey: creds ? creds.publicKey : null,
             accessTokenMask: creds ? mp.enmascarar(creds.accessToken) : null,
+            tarjetaGuardada: tarjetaPublica(tarjeta),
             ...limpio
         });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// GET /api/mp/tarjeta-guardada — Solo gerente
+router.get('/tarjeta-guardada', async (req, res, next) => {
+    try {
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el gerente puede consultar la tarjeta corporativa configurada.', 403);
+        const tarjeta = await leerTarjetaGuardada();
+        res.json({ ok: true, tarjeta: tarjeta || null });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// POST /api/mp/tarjeta-guardada — Solo gerente (PCI-DSS: solo recibe token del SDK MP)
+router.post('/tarjeta-guardada', async (req, res, next) => {
+    try {
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el gerente puede pre-configurar la tarjeta corporativa.', 403);
+        const body = req.body || {};
+        for (const campo of CAMPOS_PCI_PROHIBIDOS) {
+            exigir(body[campo] === undefined, 'Por seguridad PCI-DSS, nunca envíes número de tarjeta ni CVV al servidor.', 400);
+        }
+
+        const creds = await leerCredsActivas();
+        exigir(creds, 'Configura primero tus credenciales de Mercado Pago.', 503);
+
+        const token = typeof body.token === 'string' ? body.token.trim() : '';
+        exigir(token.length > 0, 'Falta el token seguro de tarjeta generado por Mercado Pago.');
+
+        const config = await leerConfigAdmin();
+        const email = String(body.email || config.correoPagador || '').trim().toLowerCase();
+        exigir(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Ingresa un correo válido para asociar la tarjeta en Mercado Pago.');
+
+        const anterior = await leerTarjetaGuardada();
+        const customer = await mp.obtenerOCrearCustomer({ accessToken: creds.accessToken, email });
+        const card = await mp.guardarTarjetaCustomer({
+            accessToken: creds.accessToken,
+            customerId: customer.id,
+            token
+        });
+
+        const metadata = {
+            customerId: customer.id,
+            cardId: card.cardId,
+            brand: card.brand,
+            lastFour: card.lastFour,
+            expirationMonth: card.expirationMonth,
+            expirationYear: card.expirationYear,
+            cardholderName: card.cardholderName || String(body.cardholderName || '').trim().slice(0, 120),
+            paymentMethodId: card.paymentMethodId || String(body.paymentMethodId || '').trim(),
+            paymentTypeId: card.paymentTypeId || String(body.paymentTypeId || 'credit_card').trim(),
+            email: customer.email || email
+        };
+
+        await db.guardar(CLAVE_TARJETA, metadata);
+
+        // Si había una tarjeta anterior distinta en el mismo customer, intentar limpiarla sin bloquear
+        if (anterior && anterior.cardId && anterior.cardId !== metadata.cardId) {
+            mp.eliminarTarjetaCustomer({
+                accessToken: creds.accessToken,
+                customerId: anterior.customerId,
+                cardId: anterior.cardId
+            }).catch(() => {});
+        }
+
+        // Habilitar automáticamente el medio 'tarjeta' si aún no lo estaba
+        if (!config.medios.includes('tarjeta')) {
+            await db.guardar(CLAVE_CONFIG, {
+                ...config,
+                medios: ['tarjeta'],
+                correoPagador: config.correoPagador || metadata.email
+            });
+        }
+
+        await auditoria.registrar(
+            req,
+            'config.tarjeta_guardada',
+            `${metadata.brand} •••• ${metadata.lastFour} (${metadata.paymentTypeId}) asociada a ${metadata.email}`
+        );
+
+        res.status(201).json({ ok: true, tarjeta: metadata });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// DELETE /api/mp/tarjeta-guardada — Solo gerente
+router.delete('/tarjeta-guardada', async (req, res, next) => {
+    try {
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el gerente puede eliminar la tarjeta corporativa.', 403);
+        const actual = await leerTarjetaGuardada();
+        exigir(actual, 'No hay una tarjeta corporativa guardada.', 404);
+
+        const creds = await leerCredsActivas();
+        if (creds) {
+            await mp.eliminarTarjetaCustomer({
+                accessToken: creds.accessToken,
+                customerId: actual.customerId,
+                cardId: actual.cardId
+            });
+        }
+
+        await db.guardar(CLAVE_TARJETA, null);
+        await auditoria.registrar(
+            req,
+            'config.tarjeta_eliminada',
+            `${actual.brand} •••• ${actual.lastFour} eliminada`
+        );
+
+        res.json({ ok: true });
     } catch (e) {
         next(e);
     }
@@ -112,16 +253,30 @@ router.put('/config', async (req, res, next) => {
 router.post('/pagar', async (req, res, next) => {
     try {
         exigir(['asistente', 'gerente'].includes(req.session.usuario?.rol), 'No tienes permisos para ejecutar pagos a proveedores.', 403);
+        const body = req.body || {};
+        for (const campo of CAMPOS_PCI_PROHIBIDOS) {
+            exigir(body[campo] === undefined, 'Por seguridad PCI-DSS, nunca envíes número de tarjeta ni CVV al servidor.', 400);
+        }
+
         const creds = await leerCredsActivas();
         exigir(creds, 'Mercado Pago no está configurado (ingresa tus claves en Configuración o en Render).', 503);
 
-        const id = Number(req.body?.id);
+        const id = Number(body.id);
         exigir(Number.isSafeInteger(id) && id > 0, 'Identificador de deuda inválido.');
-        const medio = req.body?.medio;
-        exigir(MEDIOS_VALIDOS.includes(medio), 'Selecciona Yape o Tarjeta.');
+        const medio = body.medio || 'tarjeta';
+        exigir(medio === 'tarjeta', 'El pago directo a proveedores admite únicamente tarjeta (crédito o débito).');
 
         const config = await leerConfigAdmin();
-        exigir(config.medios.includes(medio), 'El administrador aún no ha habilitado este medio de pago.', 403);
+        const tarjetaGuardada = await leerTarjetaGuardada();
+        exigir(config.medios.includes('tarjeta') || Boolean(tarjetaGuardada),
+            'El administrador aún no ha habilitado el pago con tarjeta.', 403);
+
+        const usarGuardada = body.usarTarjetaGuardada === true ||
+            (body.usarTarjetaGuardada !== false && Boolean(tarjetaGuardada) && !body.paymentMethodId);
+
+        if (usarGuardada) {
+            exigir(tarjetaGuardada, 'No hay una tarjeta corporativa pre-configurada por el administrador.', 409);
+        }
 
         const resultado = await exclusivo(id, async () => {
             const item = (await db.query('SELECT * FROM obligaciones WHERE id = $1', [id])).rows[0];
@@ -129,7 +284,7 @@ router.post('/pagar', async (req, res, next) => {
             exigir(item.categoria === 'proveedores', 'El pago directo por pasarela solo aplica a deudas de proveedores.', 409);
             exigir(item.estado === 'pendiente', 'Esta deuda ya no está pendiente.', 409);
 
-            const revision = req.body?.revision;
+            const revision = body.revision;
             if (revision !== undefined && revision !== null) {
                 exigir(Number(revision) === Number(item.revision ?? 0), 'La deuda fue modificada. Actualiza la lista antes de pagar.', 409);
             }
@@ -141,29 +296,47 @@ router.post('/pagar', async (req, res, next) => {
                 accessToken: creds.accessToken,
                 referencia,
                 monto,
-                medio,
-                token: req.body?.token,
-                paymentMethodId: req.body?.paymentMethodId,
-                paymentTypeId: req.body?.paymentTypeId,
-                installments: req.body?.installments,
-                payerEmail: req.body?.payerEmail || config.correoPagador,
-                payerDocType: req.body?.payerDocType,
-                payerDocNumber: req.body?.payerDocNumber,
-                payerPhone: req.body?.payerPhone
+                medio: 'tarjeta',
+                token: body.token,
+                customerId: usarGuardada ? tarjetaGuardada.customerId : undefined,
+                paymentMethodId: usarGuardada ? tarjetaGuardada.paymentMethodId : body.paymentMethodId,
+                paymentTypeId: usarGuardada ? tarjetaGuardada.paymentTypeId : body.paymentTypeId,
+                installments: body.installments || 1,
+                payerEmail: usarGuardada ? tarjetaGuardada.email : (body.payerEmail || config.correoPagador),
+                payerDocType: body.payerDocType,
+                payerDocNumber: body.payerDocNumber,
+                lastFour: usarGuardada ? tarjetaGuardada.lastFour : body.lastFour
             });
+
+            // Buscar datos bancarios del proveedor en catálogo (si existe) para el PDF certificado
+            const prov = item.proveedor_id
+                ? await db.obtenerProveedor(item.proveedor_id)
+                : await db.obtenerProveedorPorRuc(item.ruc_beneficiario);
 
             const ahora = ahoraPeru();
             const codigo = `MP-${String(pago.paymentId).slice(-12)}`;
-            const etiquetaMedio = medio === 'yape' ? 'Mercado Pago · Yape' : 'Mercado Pago · Tarjeta';
+            const conf = pago.confirmacion;
+            const tipoLabel = conf.payment_type_id === 'debit_card' ? 'Débito' : 'Crédito';
+            const sufijo4 = conf.last_four_digits ? ` •••• ${conf.last_four_digits}` : '';
+            const etiquetaMedio = `MP · Tarjeta${sufijo4}`.slice(0, 50);
             const etiquetaModo = mp.esSandbox(creds) ? 'PRUEBA · Sin cargo real' : 'OPERACIÓN CERTIFICADA';
 
+            const lineasProveedor = [
+                `Proveedor: ${prov?.razon_social || item.beneficiario} (RUC/DNI: ${prov?.ruc || item.ruc_beneficiario || 'S/N'})`,
+                ...(prov?.banco ? [`Banco / Cuenta: ${prov.banco}${prov.numero_cuenta ? ' · ' + prov.numero_cuenta : ''}`] : []),
+                ...(prov?.cci ? [`CCI: ${prov.cci}`] : []),
+                ...(prov?.codigo_pago_referencia ? [`Código referencia: ${prov.codigo_pago_referencia}`] : [])
+            ];
+
             const pdf = await generarPDF(`Comprobante Mercado Pago · ${etiquetaModo}`, [{
-                titulo: `${etiquetaMedio} · S/ ${monto.toFixed(2)}`,
+                titulo: `Tarjeta (${tipoLabel}${sufijo4}) · S/ ${monto.toFixed(2)}`,
                 lineas: [
-                    `Proveedor: ${item.beneficiario} (RUC/DNI: ${item.ruc_beneficiario || 'S/N'})`,
+                    ...lineasProveedor,
                     `Concepto: ${item.descripcion}`,
-                    `Orden MP: ${pago.orderId}`,
-                    `Pago MP: ${pago.paymentId}`,
+                    `Método: ${(conf.payment_method_id || 'tarjeta').toUpperCase()} (${conf.payment_type_id})`,
+                    `Orden MP: ${conf.order_id}`,
+                    `Pago MP: ${conf.payment_id}`,
+                    `Estado MP: ${conf.status} / ${conf.status_detail}`,
                     `Referencia interna: ${referencia}`,
                     `Fecha y hora (Lima): ${ahora.slice(0, 16).replace('T', ' ')}`
                 ]
@@ -176,7 +349,8 @@ router.post('/pagar', async (req, res, next) => {
                 nro_operacion: codigo,
                 metodo_pago: etiquetaMedio,
                 comprobante_tipo: 'application/pdf',
-                comprobante_url: `/api/obligaciones/${id}/comprobante`
+                comprobante_url: `/api/obligaciones/${id}/comprobante`,
+                confirmacion_pasarela: conf
             }, {
                 tipo: 'application/pdf',
                 base64: pdf.toString('base64'),
@@ -187,9 +361,16 @@ router.post('/pagar', async (req, res, next) => {
             await auditoria.registrar(
                 req,
                 'pago.mercadopago',
-                `${etiquetaMedio} · ${item.beneficiario} · S/ ${monto.toFixed(2)} · Op. ${codigo}`
+                `${etiquetaMedio} (${conf.payment_type_id}) · ${item.beneficiario} · S/ ${monto.toFixed(2)} · Pago ${conf.payment_id}`
             );
-            return { ok: true, obligacion: row, orderId: pago.orderId, paymentId: pago.paymentId, mensaje: 'Pago procesado y certificado automáticamente.' };
+            return {
+                ok: true,
+                obligacion: row,
+                orderId: conf.order_id,
+                paymentId: conf.payment_id,
+                confirmacion_pasarela: conf,
+                mensaje: 'Pago con tarjeta procesado y certificado automáticamente.'
+            };
         });
 
         res.json(resultado);
@@ -201,7 +382,7 @@ router.post('/pagar', async (req, res, next) => {
 router.use((err, req, res, next) => {
     res.status(err.estadoHttp || 500).json({
         ok: false,
-        mensaje: err.estadoHttp ? err.message : 'No se pudo procesar el pago con Mercado Pago.'
+        mensaje: err.estadoHttp ? err.message : 'No se pudo procesar la operación con Mercado Pago.'
     });
 });
 

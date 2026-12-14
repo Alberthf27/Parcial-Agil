@@ -1,8 +1,19 @@
 window.PagoMP = (() => {
     const el = id => document.getElementById('mp-' + id);
-    let configActual = { habilitado: false, sandbox: false, publicKey: null, medios: [], notaAdmin: '', correoPagador: '' };
+    let configActual = {
+        habilitado: false,
+        sandbox: false,
+        origen: null,
+        publicKey: null,
+        accessTokenMask: null,
+        medios: [],
+        notaAdmin: '',
+        correoPagador: '',
+        tarjetaGuardada: null
+    };
     let mpSdk = null;
     let cardBrickController = null;
+    let saveCardBrickController = null;
     let itemActual = null;
 
     async function api(ruta, datos, method = 'GET') {
@@ -24,11 +35,153 @@ window.PagoMP = (() => {
         return mpSdk;
     }
 
-    async function iniciar(user) {
+    function etiquetaTipoTarjeta(tipo) {
+        if (tipo === 'debit_card') return 'Débito';
+        if (tipo === 'prepaid_card') return 'Prepago';
+        return 'Crédito';
+    }
+
+    function formatoVencimiento(t) {
+        if (!t?.expirationMonth || !t?.expirationYear) return '—';
+        return `${String(t.expirationMonth).padStart(2, '0')}/${String(t.expirationYear).slice(-2)}`;
+    }
+
+    async function iniciar() {
         try {
             configActual = await api('config');
         } catch {
             // Silencioso si no hay sesión o red
+        }
+    }
+
+    async function desmontarSaveBrick() {
+        if (saveCardBrickController && typeof saveCardBrickController.unmount === 'function') {
+            try { await saveCardBrickController.unmount(); } catch {}
+        }
+        saveCardBrickController = null;
+        const cont = el('save-card-brick-container');
+        if (cont) cont.innerHTML = '';
+    }
+
+    async function renderSaveCardBrick() {
+        await desmontarSaveBrick();
+        const cont = el('save-card-brick-container');
+        const aviso = el('tarjeta-aviso');
+        if (!cont) return;
+        if (aviso) aviso.textContent = '';
+
+        const sdk = obtenerSdk();
+        if (!sdk) {
+            cont.innerHTML = '<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">Configura primero tus credenciales de Mercado Pago (Public Key y Access Token) para poder tokenizar tu tarjeta corporativa.</p>';
+            return;
+        }
+
+        cont.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">Cargando formulario seguro PCI-DSS de Mercado Pago...</p>';
+        const bricksBuilder = sdk.bricks();
+        const emailDefault = configActual.correoPagador || 'pagos@castillorobles.pe';
+
+        saveCardBrickController = await bricksBuilder.create('cardPayment', 'mp-save-card-brick-container', {
+            initialization: {
+                amount: 1,
+                payer: { email: emailDefault }
+            },
+            customization: {
+                paymentMethods: { maxInstallments: 1 },
+                visual: {
+                    style: { theme: 'default' },
+                    hideFormTitle: true,
+                    texts: { formSubmit: 'Guardar tarjeta corporativa' }
+                }
+            },
+            callbacks: {
+                onReady: () => {
+                    const p = cont.querySelector('p');
+                    if (p) p.remove();
+                },
+                onSubmit: (formData, additionalData) => {
+                    if (aviso) aviso.textContent = 'Tokenizando y guardando tarjeta en Mercado Pago...';
+                    const emailFinal = (el('tarjeta-email-input')?.value || '').trim() ||
+                        formData?.payer?.email || emailDefault;
+                    return api('tarjeta-guardada', {
+                        token: formData.token,
+                        email: emailFinal,
+                        paymentMethodId: formData.payment_method_id,
+                        paymentTypeId: additionalData?.paymentTypeId || 'credit_card',
+                        cardholderName: additionalData?.cardholderName || ''
+                    }, 'POST').then(async () => {
+                        if (aviso) aviso.textContent = '';
+                        Toast.success('Tarjeta corporativa tokenizada y guardada de forma segura.');
+                        await desmontarSaveBrick();
+                        await cargarAjustes();
+                    }).catch((err) => {
+                        if (aviso) aviso.textContent = err.message || 'No se pudo guardar la tarjeta.';
+                        throw err;
+                    });
+                },
+                onError: (err) => {
+                    if (aviso) aviso.textContent = err?.message || 'Revisa los datos de la tarjeta.';
+                }
+            }
+        });
+    }
+
+    function renderBloqueTarjetaAdmin(tarjeta, forzarFormulario = false) {
+        const vistaGuardada = el('tarjeta-guardada-view');
+        const vistaForm = el('tarjeta-form-view');
+        const aviso = el('tarjeta-aviso');
+        if (!vistaGuardada || !vistaForm) return;
+        if (aviso) aviso.textContent = '';
+
+        const mostrarGuardada = Boolean(tarjeta) && !forzarFormulario;
+        vistaGuardada.classList.toggle('hidden', !mostrarGuardada);
+        vistaForm.classList.toggle('hidden', mostrarGuardada);
+
+        const emailInput = el('tarjeta-email-input');
+        if (emailInput && !emailInput.value) {
+            emailInput.value = tarjeta?.email || configActual.correoPagador || '';
+        }
+
+        const btnCancelarReemplazo = el('btn-cancelar-reemplazo');
+        if (btnCancelarReemplazo) {
+            btnCancelarReemplazo.classList.toggle('hidden', !tarjeta || !forzarFormulario);
+            btnCancelarReemplazo.onclick = async () => {
+                await desmontarSaveBrick();
+                renderBloqueTarjetaAdmin(tarjeta, false);
+            };
+        }
+
+        if (mostrarGuardada) {
+            desmontarSaveBrick();
+            el('tarjeta-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
+            el('tarjeta-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
+            el('tarjeta-titular').textContent = tarjeta.cardholderName || 'Titular registrado en MP';
+            el('tarjeta-exp').textContent = formatoVencimiento(tarjeta);
+            el('tarjeta-correo').textContent = tarjeta.email || '—';
+
+            const btnReemplazar = el('btn-reemplazar-tarjeta');
+            if (btnReemplazar) {
+                btnReemplazar.onclick = () => {
+                    renderBloqueTarjetaAdmin(tarjeta, true);
+                };
+            }
+            const btnEliminar = el('btn-eliminar-tarjeta');
+            if (btnEliminar) {
+                btnEliminar.onclick = async () => {
+                    if (!confirm('¿Eliminar la tarjeta corporativa guardada en Mercado Pago?')) return;
+                    btnEliminar.disabled = true;
+                    try {
+                        await api('tarjeta-guardada', null, 'DELETE');
+                        Toast.success('Tarjeta corporativa eliminada.');
+                        await cargarAjustes();
+                    } catch (err) {
+                        Toast.error(err.message);
+                    } finally {
+                        btnEliminar.disabled = false;
+                    }
+                };
+            }
+        } else {
+            renderSaveCardBrick();
         }
     }
 
@@ -49,76 +202,81 @@ window.PagoMP = (() => {
             }
 
             const form = el('form-ajustes');
-            if (!form) return;
-            const chkYape = form.querySelector('input[value="yape"]');
-            const chkTarjeta = form.querySelector('input[value="tarjeta"]');
-            chkYape.checked = configActual.medios.includes('yape');
-            chkTarjeta.checked = configActual.medios.includes('tarjeta');
-            el('admin-nota').value = configActual.notaAdmin || '';
-            el('admin-correo').value = configActual.correoPagador || '';
+            if (form) {
+                const chkTarjeta = form.querySelector('input[value="tarjeta"]');
+                if (chkTarjeta) chkTarjeta.checked = configActual.medios.includes('tarjeta');
+                el('admin-nota').value = configActual.notaAdmin || '';
+                el('admin-correo').value = configActual.correoPagador || '';
 
-            const pkInput = el('admin-public-key');
-            const atInput = el('admin-access-token');
-            if (pkInput) pkInput.value = configActual.publicKey || '';
-            if (atInput) {
-                atInput.value = '';
-                atInput.placeholder = configActual.accessTokenMask
-                    ? `${configActual.accessTokenMask} (dejar vacío para mantener)`
-                    : 'APP_USR-... o TEST-...';
-            }
-            const btnReset = el('btn-reset-creds');
-            if (btnReset) {
-                btnReset.classList.toggle('hidden', configActual.origen !== 'web');
-                btnReset.onclick = async () => {
-                    if (!confirm('¿Limpiar las claves web y volver a las variables del servidor?')) return;
+                const pkInput = el('admin-public-key');
+                const atInput = el('admin-access-token');
+                if (pkInput) pkInput.value = configActual.publicKey || '';
+                if (atInput) {
+                    atInput.value = '';
+                    atInput.placeholder = configActual.accessTokenMask
+                        ? `${configActual.accessTokenMask} (dejar vacío para mantener)`
+                        : 'APP_USR-... o TEST-...';
+                }
+
+                const btnReset = el('btn-reset-creds');
+                if (btnReset) {
+                    btnReset.classList.toggle('hidden', configActual.origen !== 'web');
+                    btnReset.onclick = async () => {
+                        if (!confirm('¿Limpiar las claves web y volver a las variables del servidor?')) return;
+                        try {
+                            const saved = await api('config', {
+                                medios: configActual.medios,
+                                notaAdmin: configActual.notaAdmin,
+                                correoPagador: configActual.correoPagador,
+                                limpiarCredenciales: true
+                            }, 'PUT');
+                            configActual = { ...configActual, ...saved };
+                            mpSdk = null;
+                            Toast.success('Claves web limpiadas.');
+                            await cargarAjustes();
+                        } catch (err) {
+                            Toast.error(err.message);
+                        }
+                    };
+                }
+                el('ajustes-aviso').textContent = '';
+
+                form.onsubmit = async (e) => {
+                    e.preventDefault();
+                    const medios = chkTarjeta && chkTarjeta.checked ? ['tarjeta'] : [];
+                    const btn = form.querySelector('button[type="submit"]');
+                    btn.disabled = true;
+                    el('ajustes-aviso').textContent = '';
                     try {
-                        const saved = await api('config', {
-                            medios: configActual.medios,
-                            notaAdmin: configActual.notaAdmin,
-                            correoPagador: configActual.correoPagador,
-                            limpiarCredenciales: true
-                        }, 'PUT');
+                        const payload = {
+                            medios,
+                            notaAdmin: el('admin-nota').value.trim(),
+                            correoPagador: el('admin-correo').value.trim()
+                        };
+                        const pk = pkInput ? pkInput.value.trim() : '';
+                        const at = atInput ? atInput.value.trim() : '';
+                        if (pk && pk !== (configActual.publicKey || '')) payload.publicKey = pk;
+                        if (at) payload.accessToken = at;
+
+                        const saved = await api('config', payload, 'PUT');
                         configActual = { ...configActual, ...saved };
                         mpSdk = null;
-                        Toast.success('Claves web limpiadas.');
+                        Toast.success('Configuración de Mercado Pago guardada.');
                         await cargarAjustes();
                     } catch (err) {
-                        Toast.error(err.message);
+                        el('ajustes-aviso').textContent = err.message;
+                    } finally {
+                        btn.disabled = false;
                     }
                 };
             }
-            el('ajustes-aviso').textContent = '';
 
-            form.onsubmit = async (e) => {
-                e.preventDefault();
-                const medios = [];
-                if (chkYape.checked) medios.push('yape');
-                if (chkTarjeta.checked) medios.push('tarjeta');
-                const btn = form.querySelector('button[type="submit"]');
-                btn.disabled = true;
-                el('ajustes-aviso').textContent = '';
-                try {
-                    const payload = {
-                        medios,
-                        notaAdmin: el('admin-nota').value.trim(),
-                        correoPagador: el('admin-correo').value.trim()
-                    };
-                    const pk = pkInput ? pkInput.value.trim() : '';
-                    const at = atInput ? atInput.value.trim() : '';
-                    if (pk && pk !== (configActual.publicKey || '')) payload.publicKey = pk;
-                    if (at) payload.accessToken = at;
-
-                    const saved = await api('config', payload, 'PUT');
-                    configActual = { ...configActual, ...saved };
-                    mpSdk = null;
-                    Toast.success('Configuración de Mercado Pago guardada.');
-                    await cargarAjustes();
-                } catch (err) {
-                    el('ajustes-aviso').textContent = err.message;
-                } finally {
-                    btn.disabled = false;
-                }
-            };
+            let tarjeta = configActual.tarjetaGuardada || null;
+            try {
+                const respT = await api('tarjeta-guardada');
+                if (respT.ok) tarjeta = respT.tarjeta || null;
+            } catch {}
+            renderBloqueTarjetaAdmin(tarjeta, false);
         } catch (err) {
             Toast.error(err.message);
         }
@@ -135,15 +293,20 @@ window.PagoMP = (() => {
         if (manual) manual.classList.remove('hidden');
 
         if (!item || item.categoria !== 'proveedores' || item.estado !== 'pendiente') return;
-        if (!configActual.habilitado || !configActual.medios.length) return;
+        const tarjetaHabilitada = configActual.medios.includes('tarjeta') || Boolean(configActual.tarjetaGuardada);
+        if (!configActual.habilitado || !tarjetaHabilitada) return;
 
         const badge = el('modo-badge');
         if (badge) badge.textContent = configActual.sandbox ? 'Modo Prueba' : 'Producción';
 
         const nota = el('nota-config');
         if (nota) {
-            if (configActual.notaAdmin) {
-                nota.textContent = `Cuenta configurada por admin: ${configActual.notaAdmin}`;
+            const t = configActual.tarjetaGuardada;
+            const textoTarjeta = t
+                ? `Tarjeta pre-configurada: ${t.brand} •••• ${t.lastFour} (${etiquetaTipoTarjeta(t.paymentTypeId)})`
+                : (configActual.notaAdmin ? `Cuenta configurada: ${configActual.notaAdmin}` : '');
+            if (textoTarjeta) {
+                nota.textContent = textoTarjeta;
                 nota.classList.remove('hidden');
             } else {
                 nota.classList.add('hidden');
@@ -198,8 +361,9 @@ window.PagoMP = (() => {
             configActual = await api('config');
         } catch {}
 
-        if (!configActual.habilitado || !configActual.medios.length) {
-            Toast.warning('El administrador debe habilitar Yape o Tarjeta primero.');
+        const tarjetaHabilitada = configActual.medios.includes('tarjeta') || Boolean(configActual.tarjetaGuardada);
+        if (!configActual.habilitado || !tarjetaHabilitada) {
+            Toast.warning('El gerente debe habilitar el pago con tarjeta en Configuración.');
             return;
         }
 
@@ -213,92 +377,120 @@ window.PagoMP = (() => {
         el('orden-total').textContent = `S/ ${Number(item.monto).toFixed(2)}`;
         el('orden-estado').textContent = '';
 
-        const tabYape = el('tab-yape');
-        const tabTarjeta = el('tab-tarjeta');
-        const panelYape = el('panel-yape');
-        const panelTarjeta = el('panel-tarjeta');
-
-        const tieneYape = configActual.medios.includes('yape');
-        const tieneTarjeta = configActual.medios.includes('tarjeta');
-        tabYape.classList.toggle('hidden', !tieneYape);
-        tabTarjeta.classList.toggle('hidden', !tieneTarjeta);
-
-        const correoInput = el('yape-email');
-        if (correoInput && !correoInput.value) {
-            correoInput.value = configActual.correoPagador || 'pagos@castillorobles.pe';
+        // Mostrar datos del proveedor (catálogo + obligación)
+        const provInfo = el('orden-proveedor-info');
+        if (provInfo) {
+            provInfo.innerHTML = `<div class="font-semibold text-slate-900"></div><div class="font-mono text-[11px] text-slate-600 mt-0.5"></div>`;
+            provInfo.children[0].textContent = item.beneficiario;
+            provInfo.children[1].textContent = `RUC/DNI: ${item.ruc_beneficiario || 'S/N'}`;
+            if (window.ProveedoresModule?.buscarParaDeuda) {
+                window.ProveedoresModule.buscarParaDeuda(item).then(prov => {
+                    if (!prov) return;
+                    provInfo.replaceChildren();
+                    const d1 = document.createElement('div');
+                    d1.className = 'font-semibold text-slate-900';
+                    d1.textContent = prov.razon_social + (prov.nombre_comercial ? ` (${prov.nombre_comercial})` : '');
+                    const d2 = document.createElement('div');
+                    d2.className = 'font-mono text-[11px] text-slate-600 mt-0.5';
+                    d2.textContent = `RUC: ${prov.ruc}`;
+                    provInfo.append(d1, d2);
+                    const bancarios = [
+                        prov.banco && prov.numero_cuenta ? `${prov.banco} · Cta: ${prov.numero_cuenta}` : (prov.banco || prov.numero_cuenta),
+                        prov.cci ? `CCI: ${prov.cci}` : null,
+                        prov.codigo_pago_referencia ? `Ref: ${prov.codigo_pago_referencia}` : null
+                    ].filter(Boolean);
+                    if (bancarios.length) {
+                        const d3 = document.createElement('div');
+                        d3.className = 'text-[11px] text-slate-700 font-mono mt-1 pt-1 border-t border-slate-200';
+                        d3.textContent = bancarios.join('  |  ');
+                        provInfo.append(d3);
+                    }
+                }).catch(() => {});
+            }
         }
+
+        const panelGuardada = el('panel-tarjeta-guardada');
+        const panelOtra = el('panel-tarjeta');
+        const btnUsarOtra = el('btn-usar-otra-tarjeta');
+        const btnVolverGuardada = el('btn-volver-guardada');
+        const tarjeta = configActual.tarjetaGuardada;
 
         const dialogo = el('orden');
         dialogo.onclose = () => { desmontarBrick(); };
         dialogo.showModal();
 
-        async function activarTab(medio) {
+        async function mostrarVista(modo) {
             el('orden-estado').textContent = '';
-            tabYape.classList.toggle('bg-slate-900', medio === 'yape');
-            tabYape.classList.toggle('text-white', medio === 'yape');
-            tabYape.classList.toggle('bg-slate-100', medio !== 'yape');
-            tabYape.classList.toggle('text-slate-700', medio !== 'yape');
+            const esGuardada = modo === 'guardada' && Boolean(tarjeta);
+            if (panelGuardada) panelGuardada.classList.toggle('hidden', !esGuardada);
+            if (panelOtra) panelOtra.classList.toggle('hidden', esGuardada);
+            if (btnVolverGuardada) btnVolverGuardada.classList.toggle('hidden', !tarjeta || esGuardada);
 
-            tabTarjeta.classList.toggle('bg-slate-900', medio === 'tarjeta');
-            tabTarjeta.classList.toggle('text-white', medio === 'tarjeta');
-            tabTarjeta.classList.toggle('bg-slate-100', medio !== 'tarjeta');
-            tabTarjeta.classList.toggle('text-slate-700', medio !== 'tarjeta');
-
-            panelYape.classList.toggle('hidden', medio !== 'yape');
-            panelTarjeta.classList.toggle('hidden', medio !== 'tarjeta');
-
-            if (medio === 'tarjeta') {
-                await renderCardBrick(sdk, item);
-            } else {
+            if (esGuardada) {
                 await desmontarBrick();
+                el('orden-saved-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
+                el('orden-saved-last4').textContent = `•••• ${tarjeta.lastFour || '****'}`;
+                el('orden-saved-meta').textContent = [
+                    tarjeta.cardholderName || null,
+                    `Vence ${formatoVencimiento(tarjeta)}`
+                ].filter(Boolean).join(' · ');
+                const cvvInput = el('saved-cvv');
+                if (cvvInput) {
+                    cvvInput.value = '';
+                    setTimeout(() => cvvInput.focus(), 50);
+                }
+            } else {
+                await renderCardBrick(sdk, item);
             }
         }
 
-        tabYape.onclick = () => activarTab('yape');
-        tabTarjeta.onclick = () => activarTab('tarjeta');
+        if (btnUsarOtra) btnUsarOtra.onclick = () => mostrarVista('otra');
+        if (btnVolverGuardada) btnVolverGuardada.onclick = () => mostrarVista('guardada');
 
-        el('form-yape').onsubmit = async (e) => {
-            e.preventDefault();
-            const phoneNumber = el('yape-phone').value.replace(/\D/g, '');
-            const otp = el('yape-otp').value.replace(/\D/g, '');
-            const payerEmail = el('yape-email').value.trim();
-            if (!/^\d{9}$/.test(phoneNumber)) {
-                el('orden-estado').textContent = 'Ingresa un celular Yape válido de 9 dígitos.';
-                return;
-            }
-            if (!/^\d{6}$/.test(otp)) {
-                el('orden-estado').textContent = 'Ingresa el código de aprobación Yape de 6 dígitos.';
-                return;
-            }
-            const btn = el('btn-pagar-yape');
-            btn.disabled = true;
-            el('orden-estado').textContent = 'Procesando pago con Yape...';
-            try {
-                const yape = sdk.yape({ otp, phoneNumber });
-                const yapeToken = await yape.create();
-                if (!yapeToken?.id) throw new Error('No se pudo generar el token de Yape.');
+        const formSaved = el('form-saved-card');
+        if (formSaved) {
+            formSaved.onsubmit = async (e) => {
+                e.preventDefault();
+                if (!tarjeta) return;
+                const cvvInput = el('saved-cvv');
+                const securityCode = String(cvvInput?.value || '').replace(/\D/g, '');
+                if (!/^\d{3,4}$/.test(securityCode)) {
+                    el('orden-estado').textContent = 'Ingresa el código de seguridad (CVV) de 3 o 4 dígitos.';
+                    return;
+                }
 
-                const resp = await api('pagar', {
-                    id: itemActual.id,
-                    revision: itemActual.revision,
-                    medio: 'yape',
-                    token: yapeToken.id,
-                    payerPhone: phoneNumber,
-                    payerEmail
-                }, 'POST');
+                const btn = el('btn-confirmar-saved');
+                btn.disabled = true;
+                el('orden-estado').textContent = 'Validando tarjeta y procesando pago...';
+                try {
+                    const cardToken = await sdk.createCardToken({
+                        cardId: tarjeta.cardId,
+                        securityCode
+                    });
+                    if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
 
-                dialogo.close();
-                document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
-                Toast.success(resp.mensaje || 'Pago con Yape aprobado y certificado.');
-                if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
-            } catch (err) {
-                el('orden-estado').textContent = err.message || 'No se pudo completar el pago con Yape.';
-            } finally {
-                btn.disabled = false;
-            }
-        };
+                    const resp = await api('pagar', {
+                        id: itemActual.id,
+                        revision: itemActual.revision,
+                        medio: 'tarjeta',
+                        usarTarjetaGuardada: true,
+                        token: cardToken.id
+                    }, 'POST');
 
-        await activarTab(tieneYape ? 'yape' : 'tarjeta');
+                    if (cvvInput) cvvInput.value = '';
+                    dialogo.close();
+                    document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
+                    Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
+                    if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
+                } catch (err) {
+                    el('orden-estado').textContent = err.message || 'No se pudo completar el pago con la tarjeta guardada.';
+                } finally {
+                    btn.disabled = false;
+                }
+            };
+        }
+
+        await mostrarVista(tarjeta ? 'guardada' : 'otra');
     }
 
     async function renderCardBrick(sdk, item) {
@@ -316,11 +508,10 @@ window.PagoMP = (() => {
                 }
             },
             customization: {
-                paymentMethods: {
-                    maxInstallments: 1
-                },
+                paymentMethods: { maxInstallments: 1 },
                 visual: {
-                    style: { theme: 'default' }
+                    style: { theme: 'default' },
+                    hideFormTitle: true
                 }
             },
             callbacks: {
@@ -334,13 +525,15 @@ window.PagoMP = (() => {
                         id: item.id,
                         revision: item.revision,
                         medio: 'tarjeta',
+                        usarTarjetaGuardada: false,
                         token: formData.token,
                         paymentMethodId: formData.payment_method_id,
                         paymentTypeId: additionalData?.paymentTypeId || 'credit_card',
                         installments: formData.installments || 1,
                         payerEmail: formData.payer?.email || configActual.correoPagador,
                         payerDocType: formData.payer?.identification?.type,
-                        payerDocNumber: formData.payer?.identification?.number
+                        payerDocNumber: formData.payer?.identification?.number,
+                        lastFour: additionalData?.lastFourDigits || undefined
                     }, 'POST').then(async (resp) => {
                         el('orden').close();
                         document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');

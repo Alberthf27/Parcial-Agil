@@ -33,6 +33,10 @@ function enrichObligacionWithSemaforo(rawItem) {
     const item = {
         ...rawItem,
         detalles:rawItem.detalles ?? [], revision:rawItem.revision ?? 0,
+        proveedor_id: rawItem.proveedor_id ?? null,
+        tipo_programacion: rawItem.tipo_programacion || 'unico',
+        recurrencia_id: rawItem.recurrencia_id ?? null,
+        confirmacion_pasarela: rawItem.confirmacion_pasarela ?? null,
         fecha_vencimiento: fVencStr,
         fecha_emision: fEmisStr,
         fecha_pago: fPagoStr,
@@ -132,6 +136,9 @@ router.get('/', async (req, res) => {
             } else {
                 enriched = enriched.filter(o => o.fecha_vencimiento && o.fecha_vencimiento.slice(0,7) <= periodo);
             }
+        } else if (vista === 'futuras') {
+            if (estado !== 'anulado') enriched = enriched.filter(o => o.estado === 'pendiente');
+            enriched = enriched.filter(o => o.fecha_vencimiento && o.fecha_vencimiento.slice(0,7) > periodo);
         } else if (vista === 'emision') {
             const coincide = fecha => fecha && (!mes || +fecha.slice(5,7) === +mes) &&
                 (!anio || +fecha.slice(0,4) === +anio);
@@ -217,6 +224,10 @@ const auditoria = require('../auditoria');
 
 router.post('/', manejar(async (req,res) => {
     const filas = valid.obligaciones(req.body);
+    if (filas[0].proveedor_id) {
+        const prov = await db.obtenerProveedor(filas[0].proveedor_id);
+        exigir(prov && prov.activo !== false, 'El proveedor seleccionado no existe o está inactivo.', 400);
+    }
     if (!await confirmarProveedor(req,res,filas[0])) return;
     const nuevas = (await db.crear(filas, req.session.usuario.id)).map(enrichObligacionWithSemaforo);
     const hoy = valid.ahoraPeru().slice(0,10);
@@ -226,14 +237,18 @@ router.post('/', manejar(async (req,res) => {
         require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
     }
     const primera = nuevas[0];
+    const esRecurrente = primera.tipo_programacion === 'recurrente';
+    const accion = esRecurrente ? 'deuda.recurrente' : (nuevas.length > 1 ? 'prestamo.creado' : 'deuda.creada');
     await auditoria.registrar(
         req,
-        nuevas.length > 1 ? 'prestamo.creado' : 'deuda.creada',
-        nuevas.length > 1
+        accion,
+        esRecurrente
+            ? `${primera.beneficiario} · ${primera.descripcion} · ${nuevas.length} periodos (${primera.recurrencia_id})`
+            : nuevas.length > 1
             ? `${primera.beneficiario} · ${nuevas.length} cuotas (S/ ${Number(primera.monto).toFixed(2)} c/u)`
             : `${primera.beneficiario} · ${primera.descripcion} · S/ ${Number(primera.monto).toFixed(2)}`
     );
-    res.status(201).json({ok:true, mensaje:'Registro completado.',
+    res.status(201).json({ok:true, mensaje: esRecurrente ? `${nuevas.length} cuotas recurrentes programadas.` : 'Registro completado.',
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
 }));
 
