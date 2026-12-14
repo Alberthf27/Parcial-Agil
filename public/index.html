@@ -767,8 +767,8 @@
     <!-- MODAL 2: REGISTRAR PAGO (CON MÉTODO Y DOBLE VERIFICACIÓN) -->
     <!-- ======================================================== -->
     <div id="modal-pagar-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded shadow-2xl max-w-sm w-full overflow-hidden border border-slate-300">
-            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div class="bg-white rounded shadow-2xl max-w-sm w-full overflow-hidden border border-slate-300 max-h-[92vh] flex flex-col">
+            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
                 <div class="flex items-center gap-1.5">
                     <i data-lucide="receipt" class="w-4 h-4 text-emerald-600"></i>
                     <h3 class="font-bold text-xs text-slate-900">Certificar Pago al 100%</h3>
@@ -779,7 +779,7 @@
             </div>
 
             <!-- Formulario Directo con Método de Pago y Declaración In-App -->
-            <form id="form-pagar-obligacion" class="p-4 space-y-2.5">
+            <form id="form-pagar-obligacion" class="p-4 space-y-2.5 overflow-y-auto">
                 <input type="hidden" id="pagar-id">
 
                 <div id="pago-error-inline" class="hidden p-2 rounded bg-rose-50 border border-rose-300 text-rose-800 text-xs font-medium"></div>
