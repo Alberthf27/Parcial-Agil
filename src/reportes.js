@@ -82,8 +82,38 @@ async function mensual(mes) {
     ]);
 }
 
+function smtpEnv() {
+    const host = (process.env.SMTP_HOST || '').trim();
+    const user = (process.env.SMTP_USER || '').trim();
+    const pass = (process.env.SMTP_PASS || '').trim();
+    const from = (process.env.SMTP_FROM || '').trim() || user;
+    const port = Number(process.env.SMTP_PORT || 587);
+    if (!host || !user || !pass || !from) return null;
+    return { host, port, user, pass, from, origen: 'env' };
+}
+
+async function obtenerSmtp() {
+    const prefs = await db.preferencias('smtp:config');
+    const saved = prefs['smtp:config'];
+    if (saved && typeof saved === 'object' && saved.host && saved.user && saved.pass) {
+        return {
+            host: String(saved.host).trim(),
+            port: Number(saved.port || 587),
+            user: String(saved.user).trim(),
+            pass: String(saved.pass).trim(),
+            from: String(saved.from || saved.user).trim(),
+            origen: 'web'
+        };
+    }
+    return smtpEnv();
+}
+
 function smtpListo() {
-    return ['SMTP_HOST','SMTP_USER','SMTP_PASS','SMTP_FROM'].every(k=>Boolean(process.env[k]));
+    return Boolean(smtpEnv());
+}
+
+async function smtpListoAsync() {
+    return Boolean(await obtenerSmtp());
 }
 
 async function correoGuardado() {
@@ -98,16 +128,16 @@ function correoListo() {
 }
 
 async function enviar(mes, destino) {
-    exigir(smtpListo(),'Falta configurar el servidor de correo (SMTP) en Render.',503);
+    const smtp = await obtenerSmtp();
+    exigir(smtp,'Falta configurar el correo SMTP (puedes hacerlo en el módulo Configuración).',503);
     const correoDestino = typeof destino === 'string' && destino.trim() ? destino.trim() : await correoGuardado();
     exigir(correoDestino && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino),'Ingresa un correo destinatario válido para recibir el reporte PDF.',400);
     if (typeof destino === 'string' && destino.trim()) {
         await db.guardar('reporte:email', correoDestino);
     }
-    const {SMTP_HOST:host,SMTP_PORT,SMTP_USER:user,SMTP_PASS:pass,SMTP_FROM:from} = process.env;
-    const port = Number(SMTP_PORT || 587);
+    const { host, port, user, pass, from } = smtp;
     const content = await mensual(mes);
-    const transport = mail.createTransport({host,port,secure:port===465,requireTLS:true,auth:{user,pass}});
+    const transport = mail.createTransport({host,port,secure:port===465,requireTLS:port!==465,auth:{user,pass}});
     const entrega = await transport.sendMail({from,to:correoDestino,subject:'CashFlow Guard | Reporte '+mes,
         text:'Se adjunta el reporte de vencimientos y pagos del periodo '+mes+'.',
         attachments:[{filename:'deudas-'+mes+'.pdf',content,contentType:'application/pdf'}]});
@@ -115,4 +145,4 @@ async function enviar(mes, destino) {
     return correoDestino;
 }
 
-module.exports = {anual, deudas, mensual, enviar, correoListo, smtpListo, correoGuardado, mesRelativo, generarPDF};
+module.exports = {anual, deudas, mensual, enviar, correoListo, smtpListo, smtpListoAsync, obtenerSmtp, correoGuardado, mesRelativo, generarPDF};

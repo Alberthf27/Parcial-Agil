@@ -108,19 +108,29 @@
                             <span>Dashboard</span>
                         </div>
                     </button>
-                    <button id="ver-anual" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                    <button id="ver-anual" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
                         <i data-lucide="bar-chart-3" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
                         <span>Evolución anual</span>
                     </button>
-                    <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
-                    <button id="mp-configurar" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-semibold text-emerald-300 hover:bg-slate-800 hover:text-white transition-subtle text-left">
-                        <i data-lucide="credit-card" class="w-4 h-4 text-emerald-400"></i>
-                        <span>Billetera y Tarjeta (MP)</span>
+                    <button id="mp-configurar" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="settings" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Configuración</span>
                     </button>
-                    <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
-                    <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación</button>
-                    <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
-                    <p id="modo-demo" class="hidden px-3 py-2 text-xs text-amber-200">Simulación local · Sin dinero real</p>
+                    <button id="nav-btn-auditoria" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="history" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Auditoría</span>
+                    </button>
+                    <button id="nav-btn-usuarios" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="users" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Usuarios</span>
+                    </button>
+                    <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
+                    <div class="pt-2 mt-2 border-t border-slate-800 space-y-1">
+                        <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800">Activar avisos del dispositivo</button>
+                        <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación</button>
+                        <p id="estado-avisos" role="status" class="px-3 text-[11px] text-slate-400"></p>
+                        <p id="modo-demo" class="hidden px-3 py-1 text-xs text-amber-200">Simulación local · Sin dinero real</p>
+                    </div>
                 </div>
             </div>
 
@@ -321,13 +331,13 @@
                             <table class="w-full text-left dense-table text-slate-800">
                                 <thead class="sticky top-0 bg-slate-50 z-10 shadow-2xs">
                                     <tr>
-                                        <th class="w-32">Estado</th>
+                                        <th class="w-28">Estado</th>
                                         <th>Concepto</th>
-                                        <th class="w-52">Beneficiario</th>
-                                        <th class="w-40">Comprobante</th>
-                                        <th class="w-32">Vencimiento</th>
-                                        <th class="w-32 text-right">Importe</th>
-                                        <th class="w-36 text-center">Acciones</th>
+                                        <th class="w-40">Beneficiario</th>
+                                        <th class="w-36">Comprobante</th>
+                                        <th class="w-24">Vence</th>
+                                        <th class="w-24 text-right">Importe</th>
+                                        <th class="w-28 text-center">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tabla-obligaciones-asistente">
@@ -574,6 +584,254 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- ========================================== -->
+                <!-- MÓDULO 3: EVOLUCIÓN ANUAL (12 MESES)       -->
+                <!-- ========================================== -->
+                <section id="module-anual" class="hidden flex-1 flex flex-col gap-3 min-h-0 overflow-y-auto">
+                    <div class="bento-card p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                            <div>
+                                <h2 class="text-base font-bold text-slate-900">Evolución de Deudas · Últimos 12 Meses</h2>
+                                <p class="text-xs text-slate-500 mt-0.5">Selecciona cualquier barra mensual para ver el detalle.</p>
+                            </div>
+                            <div class="flex items-center gap-4 text-xs font-medium text-slate-600">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-blue-600 inline-block"></span>Pendiente</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500 inline-block"></span>Liquidado</span>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto"><div id="barras"></div></div>
+                    </div>
+
+                    <div class="bento-card p-5 space-y-3" aria-live="polite">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 id="mes-detalle" class="font-bold text-sm text-slate-900"></h3>
+                            <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-1.5 transition-subtle" target="_blank" rel="noopener">Ver PDF del mes</a>
+                        </div>
+                        <div id="resumen-mes-anual" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"></div>
+                        <div id="filas-detalle" class="overflow-x-auto"></div>
+                    </div>
+                </section>
+
+                <!-- ========================================== -->
+                <!-- MÓDULO 4: CONFIGURACIÓN (MP + SMTP)        -->
+                <!-- ========================================== -->
+                <section id="module-config" class="hidden flex-1 overflow-y-auto">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl">
+                        <!-- Card Mercado Pago -->
+                        <div class="bento-card p-5 space-y-4">
+                            <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                                <div class="flex items-center gap-2">
+                                    <i data-lucide="credit-card" class="w-4.5 h-4.5 text-emerald-600"></i>
+                                    <h2 class="font-bold text-sm text-slate-900">Pasarela Mercado Pago</h2>
+                                </div>
+                                <span id="mp-creds-estado" class="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">Verificando...</span>
+                            </div>
+
+                            <form id="mp-form-ajustes" class="space-y-3.5 text-xs">
+                                <div class="grid grid-cols-2 gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50">
+                                    <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
+                                        <input type="checkbox" value="yape" class="rounded">
+                                        <span>Yape</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
+                                        <input type="checkbox" value="tarjeta" class="rounded">
+                                        <span>Tarjeta crédito / débito</span>
+                                    </label>
+                                </div>
+
+                                <div class="space-y-2.5 pt-1">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Public Key</label>
+                                        <input id="mp-admin-public-key" type="text" autocomplete="off" placeholder="APP_USR-... o TEST-..."
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Access Token</label>
+                                        <input id="mp-admin-access-token" type="password" autocomplete="new-password" placeholder="APP_USR-... o TEST-..."
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Etiqueta de cuenta</label>
+                                        <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa •••• 0604 / Yape Gerencia"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Correo del pagador</label>
+                                        <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                </div>
+
+                                <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
+
+                                <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                                    <button type="button" id="mp-btn-reset-creds" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                        Usar claves del servidor
+                                    </button>
+                                    <button type="submit" class="ml-auto rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-2 text-xs">
+                                        Guardar Mercado Pago
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- Card Correo SMTP -->
+                        <div class="bento-card p-5 space-y-4">
+                            <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                                <div class="flex items-center gap-2">
+                                    <i data-lucide="mail" class="w-4.5 h-4.5 text-blue-600"></i>
+                                    <h2 class="font-bold text-sm text-slate-900">Correo SMTP (Reportes PDF)</h2>
+                                </div>
+                                <span id="smtp-estado-badge" class="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">Verificando...</span>
+                            </div>
+
+                            <form id="form-smtp-config" class="space-y-3 text-xs">
+                                <div class="grid grid-cols-3 gap-2.5">
+                                    <div class="col-span-2">
+                                        <label class="block font-semibold text-slate-700 mb-1">Servidor SMTP</label>
+                                        <input id="smtp-host" type="text" required placeholder="smtp.gmail.com"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Puerto</label>
+                                        <input id="smtp-port" type="number" required value="587" min="1" max="65535"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Correo remitente (Gmail / SMTP User)</label>
+                                    <input id="smtp-user" type="email" required placeholder="tu.correo@gmail.com"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Contraseña de aplicación</label>
+                                    <input id="smtp-pass" type="password" autocomplete="new-password" placeholder="Contraseña de aplicación (16 caracteres)"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Nombre / Remitente</label>
+                                        <input id="smtp-from" type="text" placeholder="Castillo Robles <correo@gmail.com>"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Destinatario por defecto</label>
+                                        <input id="smtp-destinatario" type="email" placeholder="gerencia@empresa.pe"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                    </div>
+                                </div>
+
+                                <div class="flex justify-end pt-2 border-t border-slate-200">
+                                    <button type="submit" id="btn-guardar-smtp" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 text-xs">
+                                        Guardar Correo SMTP
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================== -->
+                <!-- MÓDULO 5: AUDITORÍA DE MOVIMIENTOS         -->
+                <!-- ========================================== -->
+                <section id="module-auditoria" class="hidden flex-1 flex flex-col gap-3 min-h-0">
+                    <div class="bento-card flex-1 flex flex-col min-h-0 overflow-hidden">
+                        <div class="p-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="text-sm font-bold text-slate-900">Registro de Auditoría</h2>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="buscador-auditoria" placeholder="Filtrar por usuario, acción o detalle..."
+                                    class="px-3 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-800 w-64">
+                                <button type="button" id="btn-refresh-auditoria" class="px-3 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700">
+                                    Actualizar
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-h-0 overflow-y-auto">
+                            <table class="w-full text-left dense-table text-slate-800">
+                                <thead class="sticky top-0 bg-slate-50 z-10">
+                                    <tr>
+                                        <th class="w-32">Fecha y Hora</th>
+                                        <th class="w-48">Usuario</th>
+                                        <th class="w-40">Acción</th>
+                                        <th>Detalle</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-auditoria"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================== -->
+                <!-- MÓDULO 6: GESTIÓN DE USUARIOS Y CUENTAS    -->
+                <!-- ========================================== -->
+                <section id="module-usuarios" class="hidden flex-1 overflow-y-auto">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-6xl">
+                        <div class="lg:col-span-2 bento-card overflow-hidden flex flex-col">
+                            <div class="p-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                                <h2 class="text-sm font-bold text-slate-900">Cuentas Registradas</h2>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left dense-table text-slate-800">
+                                    <thead class="bg-slate-50">
+                                        <tr>
+                                            <th>Usuario</th>
+                                            <th>Nombre Completo</th>
+                                            <th class="w-24">Rol</th>
+                                            <th class="w-32">Creado</th>
+                                            <th class="w-36 text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tabla-usuarios"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bento-card p-5 space-y-3 h-fit">
+                            <h3 id="usuario-form-titulo" class="text-sm font-bold text-slate-900 border-b border-slate-200 pb-2.5">Nueva cuenta</h3>
+                            <form id="form-usuario-admin" class="space-y-3 text-xs">
+                                <input type="hidden" id="usuario-form-id">
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Usuario</label>
+                                    <input id="usuario-username" type="text" required minlength="3" maxlength="40" placeholder="ej. contador"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Nombre completo</label>
+                                    <input id="usuario-nombre" type="text" required minlength="2" maxlength="120" placeholder="ej. Luis Pérez"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Rol</label>
+                                    <select id="usuario-rol" class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900 bg-white">
+                                        <option value="asistente">Asistente (Operativo)</option>
+                                        <option value="gerente">Gerente (Administrador)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block font-semibold text-slate-700 mb-1">Contraseña</label>
+                                    <input id="usuario-password" type="password" required minlength="6" maxlength="72" placeholder="Mínimo 6 caracteres"
+                                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                                    <button type="button" id="btn-usuario-cancelar" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs text-slate-600 hover:bg-slate-100">
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" id="btn-usuario-guardar" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 text-xs">
+                                        Crear cuenta
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </section>
             </main>
         </div>
     </div>
@@ -582,7 +840,7 @@
     <!-- MODAL 1: REGISTRAR NUEVA OBLIGACIÓN        -->
     <!-- ========================================== -->
     <div id="modal-crear-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded shadow-2xl max-w-lg w-full overflow-hidden border border-slate-300 max-h-[92vh] flex flex-col">
+        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-300 ring-1 ring-slate-900/15 max-h-[92vh] flex flex-col">
             <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <div class="flex items-center gap-1.5">
                     <i data-lucide="file-plus" class="w-4 h-4 text-blue-700"></i>
@@ -773,11 +1031,11 @@
     <!-- MODAL 2: REGISTRAR PAGO (CON MÉTODO Y DOBLE VERIFICACIÓN) -->
     <!-- ======================================================== -->
     <div id="modal-pagar-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded shadow-2xl max-w-sm w-full overflow-hidden border border-slate-300 max-h-[92vh] flex flex-col">
-            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
-                <div class="flex items-center gap-1.5">
+        <div class="bg-white rounded-xl shadow-2xl max-w-xl w-full overflow-hidden border border-slate-300 ring-1 ring-slate-900/15 max-h-[92vh] flex flex-col">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+                <div class="flex items-center gap-2">
                     <i data-lucide="receipt" class="w-4 h-4 text-emerald-600"></i>
-                    <h3 class="font-bold text-xs text-slate-900">Certificar Pago al 100%</h3>
+                    <h3 class="font-bold text-sm text-slate-900">Certificar Pago al 100%</h3>
                 </div>
                 <button type="button" class="btn-close-modal text-slate-400 hover:text-slate-700">
                     <i data-lucide="x" class="w-4 h-4"></i>
@@ -1132,18 +1390,18 @@
     <!-- MODAL 7: DETALLE COMPLETO DE OBLIGACIÓN    -->
     <!-- ========================================== -->
     <div id="modal-detalle-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded shadow-2xl max-w-lg w-full overflow-hidden border border-slate-300 max-h-[90vh] flex flex-col">
-            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                <div class="flex items-center gap-1.5">
-                    <i data-lucide="file-text" class="w-4 h-4 text-slate-700"></i>
-                    <h3 class="font-bold text-xs text-slate-900">Ficha Técnica de la Obligación</h3>
+        <div class="bg-white rounded-xl shadow-2xl max-w-2xl w-full overflow-hidden border border-slate-300 ring-1 ring-slate-900/15 max-h-[90vh] flex flex-col">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="file-text" class="w-4.5 h-4.5 text-slate-700"></i>
+                    <h3 class="font-bold text-sm text-slate-900">Ficha Técnica de la Obligación</h3>
                 </div>
-                <button type="button" class="btn-close-modal text-slate-400 hover:text-slate-700">
-                    <i data-lucide="x" class="w-4 h-4"></i>
+                <button type="button" class="btn-close-modal text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-200/60">
+                    <i data-lucide="x" class="w-4.5 h-4.5"></i>
                 </button>
             </div>
 
-            <div class="p-4 overflow-y-auto space-y-3 text-xs">
+            <div class="p-5 overflow-y-auto space-y-4 text-sm">
                 <!-- Encabezado con estado e importe -->
                 <div class="flex items-center justify-between p-3 bg-slate-50 rounded border border-slate-200">
                     <div>
@@ -1237,28 +1495,6 @@
 
     <!-- Scripts Modulares -->
     <script src="/js/documento.js"></script>
-    <dialog id="anual" class="panel-deudas">
-        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
-            <div>
-                <h2 class="text-base font-bold text-slate-900">Deudas · Últimos 12 Meses</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Selecciona un mes para ver su detalle.</p>
-            </div>
-            <form method="dialog"><button class="rounded border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cerrar</button></form>
-        </div>
-        <div class="flex items-center justify-end gap-4 text-xs text-slate-600 mt-3">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block"></span>Pendiente</span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>Liquidado</span>
-        </div>
-        <div class="overflow-x-auto"><div id="barras"></div></div>
-        <section aria-live="polite" class="mt-4 pt-4 border-t border-slate-200">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 id="mes-detalle" class="font-bold text-sm text-slate-900"></h3>
-                <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5" target="_blank" rel="noopener">Ver PDF del mes</a>
-            </div>
-            <div id="resumen-mes-anual" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 text-xs"></div>
-            <div id="filas-detalle" class="overflow-x-auto"></div>
-        </section>
-    </dialog>
     <dialog id="config-demo" class="panel-deudas">
         <h2 class="font-bold">Medios simulados</h2>
         <label class="block my-3"><input type="checkbox" value="Billetera digital"> Billetera de prueba</label>
@@ -1275,83 +1511,50 @@
             <div>
                 <label class="block font-semibold text-slate-700 mb-1">Correo destinatario</label>
                 <input id="enviar-pdf-destino" type="email" required placeholder="gerencia@empresa.pe"
-                    class="w-full px-2.5 py-2 rounded border border-slate-300 text-xs">
+                    class="w-full px-3 py-2 rounded border border-slate-300 text-xs">
             </div>
             <p id="enviar-pdf-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
             <div class="flex justify-end pt-2 border-t border-slate-200">
-                <button type="submit" id="btn-confirmar-enviar-pdf" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-1.5">
+                <button type="submit" id="btn-confirmar-enviar-pdf" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2">
                     Enviar PDF
                 </button>
             </div>
         </form>
     </dialog>
-    <dialog id="mp-ajustes" class="panel-deudas">
-        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-2.5 mb-3">
-            <h2 class="font-bold text-sm text-slate-900">Billetera y Tarjeta (MP)</h2>
-            <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
-        </div>
-        <p id="mp-creds-estado" class="text-xs p-2 rounded mb-3"></p>
-        <form id="mp-form-ajustes" class="space-y-3 text-xs">
-            <div class="space-y-2 p-2.5 rounded border border-slate-200 bg-slate-50">
-                <label class="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" value="yape" class="rounded">
-                    <span><strong>Yape</strong></span>
-                </label>
-                <label class="flex items-center gap-2 cursor-pointer">
-                    <input type="checkbox" value="tarjeta" class="rounded">
-                    <span><strong>Tarjeta crédito / débito</strong></span>
-                </label>
-            </div>
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Cuenta / tarjeta (opcional)</label>
-                <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa •••• 0604 / Yape Gerencia"
-                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
-            </div>
-            <div>
-                <label class="block font-semibold text-slate-700 mb-1">Correo del pagador (opcional)</label>
-                <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
-                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
-            </div>
-            <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
-            <div class="flex justify-end pt-2 border-t border-slate-200">
-                <button type="submit" class="rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-1.5">Guardar</button>
-            </div>
-        </form>
-    </dialog>
     <dialog id="mp-orden" class="panel-deudas">
-        <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-2.5 mb-3">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-3 mb-3">
             <div class="min-w-0">
-                <h2 class="font-bold text-sm text-slate-900">Pago a Proveedor</h2>
+                <h2 class="font-bold text-base text-slate-900">Pago a Proveedor</h2>
                 <p id="mp-orden-empresa" class="text-xs text-slate-600 truncate"></p>
             </div>
-            <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
+            <form method="dialog"><button class="rounded border border-slate-300 px-3 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
-        <div class="flex items-center justify-between p-2.5 rounded bg-slate-50 border border-slate-200 mb-3 text-xs">
-            <span class="font-semibold text-slate-700">Total</span>
-            <strong id="mp-orden-total" class="text-base font-mono-numbers text-emerald-700">S/ 0.00</strong>
+        <div class="flex items-center justify-between p-3 rounded bg-slate-50 border border-slate-200 mb-3 text-xs">
+            <span class="font-semibold text-slate-700">Total a pagar</span>
+            <strong id="mp-orden-total" class="text-lg font-mono-numbers text-emerald-700">S/ 0.00</strong>
         </div>
         <div class="flex gap-2 mb-3">
-            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Yape</button>
-            <button type="button" id="mp-tab-tarjeta" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Tarjeta</button>
+            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-2 text-xs font-semibold border border-slate-300">Yape</button>
+            <button type="button" id="mp-tab-tarjeta" class="flex-1 rounded px-3 py-2 text-xs font-semibold border border-slate-300">Tarjeta</button>
         </div>
         <div id="mp-panel-yape" class="hidden">
-            <form id="mp-form-yape" class="space-y-2.5 text-xs">
+            <form id="mp-form-yape" class="space-y-3 text-xs">
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Celular Yape</label>
                     <input id="mp-yape-phone" type="tel" maxlength="9" inputmode="numeric" required placeholder="987654321"
-                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Código de aprobación (6 dígitos)</label>
                     <input id="mp-yape-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="123456"
-                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
+                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs">
                 </div>
                 <div>
                     <label class="block font-semibold text-slate-700 mb-1">Correo</label>
                     <input id="mp-yape-email" type="email" required placeholder="pagador@empresa.pe"
-                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
+                        class="w-full px-3 py-2 rounded border border-slate-300 text-xs">
                 </div>
-                <button type="submit" id="mp-btn-pagar-yape" class="w-full rounded bg-purple-700 hover:bg-purple-800 text-white font-semibold px-3 py-2">
+                <button type="submit" id="mp-btn-pagar-yape" class="w-full rounded bg-purple-700 hover:bg-purple-800 text-white font-semibold px-3 py-2.5">
                     Pagar con Yape
                 </button>
             </form>
@@ -1377,6 +1580,7 @@
     <script src="/js/gerente.js"></script>
     <script src="/js/deudas.js"></script>
     <script src="/js/mercadopago.js"></script>
+    <script src="/js/admin.js"></script>
     <script src="/js/app.js"></script>
 </body>
 </html>

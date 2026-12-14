@@ -73,7 +73,9 @@ after(async () => {
 
 test('Permisos y filtros estrictos',async () => {
     assert.equal((await api('obligaciones',null,'')).status,401);
-    assert.equal((await api('obligaciones',datos,gerente)).status,403);
+    assert.equal((await api('admin/auditoria',null,asistente)).status,403);
+    assert.equal((await api('admin/usuarios',null,asistente)).status,403);
+    assert.equal((await api('admin/auditoria',null,gerente)).status,200);
     assert.equal((await api('dashboard/kpis')).status,403);
     for (const q of ['mes=0','mes=13','mes=2x','anio=2040','anio=2026x','mes=2&mes=3'])
         assert.equal((await api('obligaciones?'+q)).status,400);
@@ -291,8 +293,7 @@ test('Un comprobante admite varios conceptos y mantiene una sola deuda con total
     assert.equal((await api('obligaciones',{...factura,numero:'00000187',descripcion:'Otro concepto'})).status,409);
     const ruta='obligaciones/'+o.id;
     const cambio={...factura,detalles:[detalles[1]],monto:24.30,revision:o.revision};
-    assert.equal((await api(ruta,cambio,gerente,'PUT')).status,403);
-    assert.equal((await api(ruta,cambio,asistente,'PUT')).status,200);
+    assert.equal((await api(ruta,cambio,gerente,'PUT')).status,200);
     assert.equal((await api(ruta,cambio,asistente,'PUT')).status,409);
     assert.equal((await pagar(o.id,'991177',png,'viejo.png',{revision:'0'})).status,409);
     const lista = (await (await api('obligaciones?q=T%C3%B3ner')).json()).obligaciones;

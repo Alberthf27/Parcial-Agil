@@ -106,89 +106,100 @@ function renderAppView() {
     userDisplayName.textContent = user.nombre_completo || user.username;
     userDisplayRole.textContent = user.rol === 'gerente' ? 'Gerente' : 'Asistente';
 
-    const tabAsistente = document.getElementById('nav-btn-asistente') || document.getElementById('tab-nav-asistente');
-    const tabGerente = document.getElementById('nav-btn-gerente') || document.getElementById('tab-nav-gerente');
+    const navButtons = {
+        asistente: document.getElementById('nav-btn-asistente'),
+        gerente: document.getElementById('nav-btn-gerente'),
+        anual: document.getElementById('ver-anual'),
+        config: document.getElementById('mp-configurar'),
+        auditoria: document.getElementById('nav-btn-auditoria'),
+        usuarios: document.getElementById('nav-btn-usuarios')
+    };
+
+    const sections = {
+        asistente: moduleAsistente,
+        gerente: moduleGerente,
+        anual: document.getElementById('module-anual'),
+        config: document.getElementById('module-config'),
+        auditoria: document.getElementById('module-auditoria'),
+        usuarios: document.getElementById('module-usuarios')
+    };
+
+    const titles = {
+        asistente: 'Control de Obligaciones y Pagos',
+        gerente: 'Panel de deudas y reportes',
+        anual: 'Evolución Anual (12 Meses)',
+        config: 'Configuración · Pasarela y Correo',
+        auditoria: 'Auditoría de Movimientos',
+        usuarios: 'Gestión de Usuarios y Cuentas'
+    };
 
     function switchModule(modulo) {
-        document.getElementById('container-periodo-gerente').classList.toggle('hidden', modulo !== 'gerente');
-        const iconAsistente = tabAsistente ? tabAsistente.querySelector('.nav-icon') : null;
-        const iconGerente = tabGerente ? tabGerente.querySelector('.nav-icon') : null;
-        const breadcrumb = document.getElementById('view-title-breadcrumb');
+        const target = sections[modulo] ? modulo : 'asistente';
+        const periodoEl = document.getElementById('container-periodo-gerente');
+        if (periodoEl) periodoEl.classList.toggle('hidden', target !== 'gerente');
 
-        if (modulo === 'gerente') {
-            moduleGerente.classList.remove('hidden');
-            moduleAsistente.classList.add('hidden');
-            if (tabGerente) {
-                tabGerente.classList.add('bg-slate-800', 'text-white', 'border-slate-700');
-                tabGerente.classList.remove('text-slate-400');
-                if (iconGerente) {
-                    iconGerente.classList.add('text-blue-400');
-                    iconGerente.classList.remove('text-slate-400');
-                }
+        Object.entries(sections).forEach(([key, sec]) => {
+            if (sec) sec.classList.toggle('hidden', key !== target);
+        });
+
+        Object.entries(navButtons).forEach(([key, btn]) => {
+            if (!btn) return;
+            const active = key === target;
+            btn.classList.toggle('bg-slate-800', active);
+            btn.classList.toggle('text-white', active);
+            btn.classList.toggle('border-slate-700', active);
+            btn.classList.toggle('text-slate-400', !active);
+            const icon = btn.querySelector('.nav-icon');
+            if (icon) {
+                icon.classList.toggle('text-blue-400', active);
+                icon.classList.toggle('text-slate-400', !active);
             }
-            if (tabAsistente) {
-                tabAsistente.classList.remove('bg-slate-800', 'text-white', 'border-slate-700');
-                tabAsistente.classList.add('text-slate-400');
-                if (iconAsistente) {
-                    iconAsistente.classList.remove('text-blue-400');
-                    iconAsistente.classList.add('text-slate-400');
-                }
-            }
-            if (breadcrumb) {
-                breadcrumb.textContent = 'Panel de deudas y reportes';
-            }
-            if (window.GerenteModule && typeof window.GerenteModule.init === 'function') {
-                window.GerenteModule.init();
-            }
-        } else {
-            moduleAsistente.classList.remove('hidden');
-            moduleGerente.classList.add('hidden');
-            if (tabAsistente) {
-                tabAsistente.classList.add('bg-slate-800', 'text-white', 'border-slate-700');
-                tabAsistente.classList.remove('text-slate-400');
-                if (iconAsistente) {
-                    iconAsistente.classList.add('text-blue-400');
-                    iconAsistente.classList.remove('text-slate-400');
-                }
-            }
-            if (tabGerente) {
-                tabGerente.classList.remove('bg-slate-800', 'text-white', 'border-slate-700');
-                tabGerente.classList.add('text-slate-400');
-                if (iconGerente) {
-                    iconGerente.classList.remove('text-blue-400');
-                    iconGerente.classList.add('text-slate-400');
-                }
-            }
-            if (breadcrumb) {
-                breadcrumb.textContent = 'Control de Obligaciones y Pagos';
-            }
-            if (window.AsistenteModule && typeof window.AsistenteModule.init === 'function') {
-                window.AsistenteModule.init();
-            }
+        });
+
+        const breadcrumb = document.getElementById('view-title-breadcrumb');
+        if (breadcrumb) breadcrumb.textContent = titles[target] || 'Castillo Robles';
+
+        if (target === 'gerente' && window.GerenteModule?.init) {
+            window.GerenteModule.init();
+        } else if (target === 'asistente' && window.AsistenteModule?.init) {
+            window.AsistenteModule.init();
+        } else if (target === 'anual' && window.Deudas?.cargarAnual) {
+            window.Deudas.cargarAnual();
+        } else if (target === 'config') {
+            if (window.PagoMP?.cargarAjustes) window.PagoMP.cargarAjustes();
+            if (window.AdminModules?.cargarSmtp) window.AdminModules.cargarSmtp();
+        } else if (target === 'auditoria' && window.AdminModules?.cargarAuditoria) {
+            window.AdminModules.cargarAuditoria();
+        } else if (target === 'usuarios' && window.AdminModules?.cargarUsuarios) {
+            window.AdminModules.cargarUsuarios();
         }
+
         if (window.lucide) {
             window.lucide.createIcons();
         }
     }
 
+    window.switchAppModule = switchModule;
+    if (window.AdminModules?.bindEvents) window.AdminModules.bindEvents();
+
     if (user.rol === 'gerente') {
-        if (tabAsistente) {
-            tabAsistente.classList.remove('hidden');
-            tabAsistente.onclick = () => switchModule('asistente');
-        }
-        if (tabGerente) {
-            tabGerente.classList.remove('hidden');
-            tabGerente.onclick = () => switchModule('gerente');
-        }
+        Object.entries(navButtons).forEach(([key, btn]) => {
+            if (!btn) return;
+            btn.classList.remove('hidden');
+            btn.onclick = () => switchModule(key);
+        });
         switchModule('gerente');
     } else {
-        if (tabAsistente) {
-            tabAsistente.classList.remove('hidden');
-            tabAsistente.onclick = null;
-        }
-        if (tabGerente) {
-            tabGerente.classList.add('hidden');
-        }
+        Object.entries(navButtons).forEach(([key, btn]) => {
+            if (!btn) return;
+            if (key === 'asistente') {
+                btn.classList.remove('hidden');
+                btn.onclick = () => switchModule('asistente');
+            } else {
+                btn.classList.add('hidden');
+                btn.onclick = null;
+            }
+        });
         switchModule('asistente');
     }
 

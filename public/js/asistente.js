@@ -78,7 +78,7 @@ window.AsistenteModule = {
         selAnio.value = hoy.slice(0, 4);
         document.getElementById('filtro-estado-asistente').value = 'todos';
 
-        document.getElementById('btn-open-modal-crear').classList.toggle('hidden', AUTH.isGerente());
+        document.getElementById('btn-open-modal-crear').classList.remove('hidden');
         AsistenteModule.bindEvents();
         await AsistenteModule.cargarObligaciones();
     },
@@ -814,21 +814,20 @@ window.AsistenteModule = {
                 `;
             }
 
-            if (AUTH.isGerente() && item.estado === 'pendiente') actionHtml = 'Solo lectura';
             tr.innerHTML = `
-                <td>${semaforoHtml}</td>
-                <td class="font-medium text-slate-900 max-w-sm truncate text-[14.5px]" title="${item.descripcion}">
+                <td class="whitespace-nowrap">${semaforoHtml}</td>
+                <td class="font-medium text-slate-900 text-[13px] leading-snug" title="${item.descripcion}">
                     ${item.descripcion}${cuotaText}
                 </td>
-                <td class="text-slate-700 max-w-[200px] truncate text-[13.5px]" title="${item.beneficiario}">
+                <td class="text-slate-700 text-[12.5px] leading-snug" title="${item.beneficiario}">
                     ${item.beneficiario}
                 </td>
-                <td><span class="chip-category">${item.tipo_comprobante || 'Factura'}</span><span class="block text-xs font-mono">${Documento.etiqueta(item)}</span></td>
-                <td class="font-mono-numbers text-slate-600 text-[13.5px] whitespace-nowrap" title="${item.fecha_vencimiento}">${typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento}</td>
-                <td class="text-right font-mono-numbers font-semibold text-slate-900 text-[15px]">
+                <td><span class="chip-category">${item.tipo_comprobante || 'Factura'}</span><span class="block text-[11px] font-mono text-slate-500 mt-0.5">${Documento.etiqueta(item)}</span></td>
+                <td class="font-mono-numbers text-slate-600 text-xs whitespace-nowrap" title="${item.fecha_vencimiento}">${typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento}</td>
+                <td class="text-right font-mono-numbers font-semibold text-slate-900 text-[13.5px] whitespace-nowrap">
                     S/ ${item.monto.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
-                <td class="text-center">${actionHtml}</td>
+                <td class="text-center whitespace-nowrap">${actionHtml}</td>
             `;
 
             tbody.appendChild(tr);

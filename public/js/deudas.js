@@ -150,8 +150,7 @@ window.Deudas = (() => {
             barras.append(b);
         }
         barras.lastChild.click();
-        el('anual').showModal();
-        barras.parentElement.scrollLeft = barras.scrollWidth;
+        if (barras.parentElement) barras.parentElement.scrollLeft = barras.scrollWidth;
     }
 
     async function avisos() {
@@ -234,19 +233,28 @@ window.Deudas = (() => {
             ocultar('medios-demo',!demo || !admin);
         }).catch(e => Toast.error(e.message));
         if (!admin) return;
-        el('ver-anual').onclick = manejar(anual);
         const btnGrafico = el('btn-grafico-anual');
-        if (btnGrafico) btnGrafico.onclick = manejar(anual);
+        if (btnGrafico) btnGrafico.onclick = () => {
+            if (window.switchAppModule) window.switchAppModule('anual');
+            else anual().catch(e => Toast.error(e.message));
+        };
         el('gerente-mes').onchange = periodo;
         const envio = el('enviar-pdf');
         envio.disabled = true;
         let correoDestinoActual = '';
-        api('correo').then(({disponible, destinatario}) => {
-            correoDestinoActual = destinatario || '';
-            envio.disabled = !disponible;
-            envio.textContent = disponible ? 'Enviar por correo' : 'Correo sin configurar';
-            envio.title = disponible ? 'Elegir correo y enviar el reporte PDF' : 'Configura SMTP_HOST, SMTP_USER, SMTP_PASS y SMTP_FROM en Render.';
-        }).catch(e => Toast.error(e.message));
+        async function actualizarEstadoCorreo() {
+            try {
+                const {disponible, destinatario} = await api('correo');
+                correoDestinoActual = destinatario || '';
+                envio.disabled = !disponible;
+                envio.textContent = disponible ? 'Enviar por correo' : 'Correo sin configurar';
+                envio.title = disponible ? 'Elegir correo y enviar el reporte PDF' : 'Configura el correo SMTP en el módulo Configuración.';
+            } catch (e) {
+                Toast.error(e.message);
+            }
+        }
+        actualizarEstadoCorreo();
+        window.Deudas_actualizarCorreo = actualizarEstadoCorreo;
         envio.onclick = manejar(async () => {
             const mes = periodo();
             const dialogo = el('modal-enviar-pdf');
@@ -272,7 +280,7 @@ window.Deudas = (() => {
                     if (aviso) aviso.textContent = err.message;
                 } finally {
                     btn.disabled = false;
-                    btn.textContent = 'Enviar reporte PDF ahora';
+                    btn.textContent = 'Enviar PDF';
                 }
             };
         });
@@ -288,5 +296,11 @@ window.Deudas = (() => {
             Toast.success('Medios de prueba actualizados.');
         });
     }
-    return {iniciar,periodo,proveedor};
+    return {
+        iniciar,
+        periodo,
+        proveedor,
+        cargarAnual: () => anual().catch(e => Toast.error(e.message)),
+        actualizarEstadoCorreo: () => window.Deudas_actualizarCorreo && window.Deudas_actualizarCorreo()
+    };
 })();

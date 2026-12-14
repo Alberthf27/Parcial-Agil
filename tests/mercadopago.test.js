@@ -149,13 +149,13 @@ test('Rutas /api/mp: configuración por gerente y bloqueo a asistente sin habili
         assert.equal(getCfg.data.accessToken, undefined);
         assert.equal(getCfg.data.notaAdmin, 'Visa •••• 0604');
 
-        // Gerente no puede ejecutar /api/mp/pagar (solo asistente)
+        // Gerente puede pagar proveedores, pero una deuda que no es proveedor devuelve 409
         const denyPay = await reqJson(baseUrl, '/api/mp/pagar', {
             method: 'POST',
             cookie: loginGerente.cookie,
             body: { id: 1, medio: 'yape', token: 'tok' }
         });
-        assert.equal(denyPay.status, 403);
+        assert.equal(denyPay.status, 409);
     } finally {
         await new Promise(resolve => server.close(resolve));
         fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -27,11 +27,49 @@ router.post('/probar-aviso',ruta(async(req,res)=>{
     res.json({ok:true,cantidad});
 }));
 
+const auditoria = require('../auditoria');
+
 router.get('/correo',admin,ruta(async(req,res)=>{
-    res.json({disponible:reportes.smtpListo(), destinatario:await reportes.correoGuardado()});
+    res.json({disponible:await reportes.smtpListoAsync(), destinatario:await reportes.correoGuardado()});
+}));
+router.get('/smtp',admin,ruta(async(req,res)=>{
+    const smtp = await reportes.obtenerSmtp();
+    res.json({
+        disponible: Boolean(smtp),
+        origen: smtp ? smtp.origen : null,
+        host: smtp ? smtp.host : 'smtp.gmail.com',
+        port: smtp ? smtp.port : 587,
+        user: smtp ? smtp.user : '',
+        from: smtp ? smtp.from : '',
+        hasPass: Boolean(smtp?.pass),
+        destinatario: await reportes.correoGuardado()
+    });
+}));
+router.put('/smtp',admin,ruta(async(req,res)=>{
+    const { host, port, user, pass, from, destinatario, limpiar } = req.body || {};
+    if (limpiar === true) {
+        await db.guardar('smtp:config', null);
+        await auditoria.registrar(req, 'config.smtp', 'Configuración SMTP web limpiada (vuelve a variables del servidor)');
+        return res.json({ ok: true, disponible: await reportes.smtpListoAsync() });
+    }
+    const actual = await reportes.obtenerSmtp();
+    const h = String(host || actual?.host || 'smtp.gmail.com').trim();
+    const p = Number(port || actual?.port || 587);
+    const u = String(user || actual?.user || '').trim();
+    const pw = String(pass || '').trim() || actual?.pass || '';
+    const f = String(from || u || actual?.from || '').trim();
+    exigir(h && u && pw, 'Completa servidor SMTP, correo y contraseña de aplicación.');
+    exigir(Number.isInteger(p) && p > 0 && p <= 65535, 'Puerto SMTP inválido.');
+    await db.guardar('smtp:config', { host: h, port: p, user: u, pass: pw, from: f });
+    if (typeof destinatario === 'string' && destinatario.trim()) {
+        exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destinatario.trim()), 'Correo destinatario por defecto inválido.');
+        await db.guardar('reporte:email', destinatario.trim());
+    }
+    await auditoria.registrar(req, 'config.smtp', `SMTP actualizado (${h}:${p} · ${u})`);
+    res.json({ ok: true, disponible: true });
 }));
 router.get('/anual',admin,ruta(async(req,res)=>{
-    res.json({meses:reportes.anual(await reportes.deudas()),correo:reportes.smtpListo()});
+    res.json({meses:reportes.anual(await reportes.deudas()),correo:await reportes.smtpListoAsync()});
 }));
 router.get('/mensual',admin,ruta(async(req,res)=>{
     const pdf = await reportes.mensual(req.query.mes);
@@ -39,6 +77,7 @@ router.get('/mensual',admin,ruta(async(req,res)=>{
 }));
 router.post('/enviar',admin,ruta(async(req,res)=>{
     const destinatario = await reportes.enviar(req.body.mes, req.body.destino);
+    await auditoria.registrar(req, 'reporte.enviado', `Reporte PDF ${req.body.mes} enviado a ${destinatario}`);
     res.json({ok:true, destinatario});
 }));
 

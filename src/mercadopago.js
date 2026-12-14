@@ -13,13 +13,34 @@ const MENSAJES_ERROR = {
     cc_rejected_other_reason: 'El pago fue rechazado por el emisor.'
 };
 
+function validarCredenciales(publicKey, accessToken) {
+    const pk = String(publicKey || '').trim();
+    const at = String(accessToken || '').trim();
+    if (!pk || !at) return null;
+    if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(pk)) return null;
+    if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(at)) return null;
+    return { publicKey: pk, accessToken: at };
+}
+
 function credenciales() {
-    const publicKey = (process.env.MP_PUBLIC_KEY || '').trim();
-    const accessToken = (process.env.MP_ACCESS_TOKEN || '').trim();
-    if (!publicKey || !accessToken) return null;
-    if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(publicKey)) return null;
-    if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(accessToken)) return null;
-    return { publicKey, accessToken };
+    return validarCredenciales(process.env.MP_PUBLIC_KEY, process.env.MP_ACCESS_TOKEN);
+}
+
+function credencialesEfectivas(guardadas) {
+    const web = guardadas && typeof guardadas === 'object'
+        ? validarCredenciales(guardadas.publicKey, guardadas.accessToken)
+        : null;
+    if (web) return { ...web, origen: 'web' };
+    const env = credenciales();
+    if (env) return { ...env, origen: 'env' };
+    return null;
+}
+
+function enmascarar(valor) {
+    const s = String(valor || '').trim();
+    if (!s) return '';
+    if (s.length <= 12) return '••••••••';
+    return `${s.slice(0, 10)}••••${s.slice(-6)}`;
 }
 
 function esSandbox(creds) {
@@ -133,4 +154,12 @@ async function pagarOrden({
     exigir(false, msgRechazo, 402);
 }
 
-module.exports = { credenciales, esSandbox, pagarOrden, MENSAJES_ERROR };
+module.exports = {
+    credenciales,
+    validarCredenciales,
+    credencialesEfectivas,
+    enmascarar,
+    esSandbox,
+    pagarOrden,
+    MENSAJES_ERROR
+};

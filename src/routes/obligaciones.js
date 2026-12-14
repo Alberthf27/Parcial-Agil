@@ -213,6 +213,8 @@ async function confirmarProveedor(req, res, fila) {
     return false;
 }
 
+const auditoria = require('../auditoria');
+
 router.post('/', manejar(async (req,res) => {
     const filas = valid.obligaciones(req.body);
     if (!await confirmarProveedor(req,res,filas[0])) return;
@@ -223,6 +225,14 @@ router.post('/', manejar(async (req,res) => {
         const detallePush = `${venceHoy.beneficiario} · ${venceHoy.descripcion} (S/ ${Number(venceHoy.monto).toFixed(2)})`;
         require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
     }
+    const primera = nuevas[0];
+    await auditoria.registrar(
+        req,
+        nuevas.length > 1 ? 'prestamo.creado' : 'deuda.creada',
+        nuevas.length > 1
+            ? `${primera.beneficiario} · ${nuevas.length} cuotas (S/ ${Number(primera.monto).toFixed(2)} c/u)`
+            : `${primera.beneficiario} · ${primera.descripcion} · S/ ${Number(primera.monto).toFixed(2)}`
+    );
     res.status(201).json({ok:true, mensaje:'Registro completado.',
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
 }));
@@ -242,6 +252,15 @@ async function modificar(req,res,cambios,archivo) {
         const detallePush = `${item.beneficiario} · ${item.descripcion} (S/ ${Number(item.monto).toFixed(2)})`;
         require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
     }
+    const accion = cambios.estado === 'pagado' ? 'pago.voucher'
+        : cambios.estado === 'anulado' ? 'deuda.anulada'
+        : 'deuda.editada';
+    const detalle = cambios.estado === 'pagado'
+        ? `${item.beneficiario} · S/ ${Number(item.monto).toFixed(2)} · Op. ${item.nro_operacion || 'S/N'}`
+        : cambios.estado === 'anulado'
+        ? `${item.beneficiario} · ${item.descripcion} · Motivo: ${item.motivo_anulacion || '—'}`
+        : `${item.beneficiario} · ${item.descripcion} · S/ ${Number(item.monto).toFixed(2)}`;
+    await auditoria.registrar(req, accion, detalle);
     res.json({ok:true, obligacion:item});
 }
 
