@@ -802,16 +802,28 @@
                     </div>
                     <p class="mt-2">O registra un pago externo con el formulario inferior.</p>
                 </div>
-                <div id="mp-proveedor-box" class="hidden p-2.5 rounded bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <strong class="text-blue-900">Pago directo a Proveedor (Mercado Pago)</strong>
-                        <span id="mp-modo-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800"></span>
-                    </div>
-                    <p id="mp-nota-config" class="text-[11px] text-blue-800 hidden"></p>
-                    <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 transition-subtle">
-                        Pagar directo con Yape o Tarjeta
+                <div id="mp-modal-tabs" class="hidden grid grid-cols-2 gap-1 p-1 rounded bg-slate-100 border border-slate-200 text-[11px] font-semibold">
+                    <button type="button" id="mp-modal-tab-directo" class="rounded py-1.5 px-2 bg-blue-600 text-white transition-subtle">
+                        Pago directo (MP)
+                    </button>
+                    <button type="button" id="mp-modal-tab-voucher" class="rounded py-1.5 px-2 text-slate-600 hover:text-slate-900 transition-subtle">
+                        Subir voucher externo
                     </button>
                 </div>
+                <div id="mp-proveedor-box" class="hidden p-3 rounded bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-blue-900">Pago directo sin subir voucher</strong>
+                        <span id="mp-modo-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800"></span>
+                    </div>
+                    <p class="text-[11px] text-blue-900/90 leading-snug">
+                        Al aprobarse con Yape o Tarjeta, el sistema certifica el pago y adjunta el comprobante PDF automáticamente.
+                    </p>
+                    <p id="mp-nota-config" class="text-[11px] text-blue-800 font-medium hidden"></p>
+                    <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 transition-subtle shadow-2xs">
+                        Pagar ahora con Yape o Tarjeta
+                    </button>
+                </div>
+                <div id="pago-manual-fields" class="space-y-2.5">
                 <div>
                     <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Método de Pago</label>
                     <select id="pagar-metodo" required class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-800 font-medium">
@@ -881,6 +893,7 @@
                         <i data-lucide="check" class="w-3.5 h-3.5"></i>
                         <span>Confirmar Pago al 100%</span>
                     </button>
+                </div>
                 </div>
             </form>
         </div>
