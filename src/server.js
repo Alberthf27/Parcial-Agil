@@ -12,6 +12,8 @@ const dashboardRoutes = require('./routes/dashboard');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
+app.set('trust proxy', 1);
+
 // Middlewares
 app.use(session({
     name:process.env.PAGOS_DEMO === 'true' ? 'cashflow.demo' : 'connect.sid',
@@ -44,6 +46,7 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 // Montar Rutas de API
 app.use('/api/auth', authRoutes);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));
+app.use('/api/mp', autenticado, require('./routes/mercadopago'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>
     req.method === 'GET' ? next() : permitir('asistente')(req,res,next), obligacionesRoutes);
 app.use('/api/dashboard', autenticado, permitir('gerente'), dashboardRoutes);

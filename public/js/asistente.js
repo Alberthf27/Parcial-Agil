@@ -918,6 +918,7 @@ window.AsistenteModule = {
         document.getElementById('form-pagar-obligacion').dataset.revision = item.revision;
         Desglose.mostrar(document.getElementById('pagar-lineas'),item.detalles);
         Deudas.proveedor(item);
+        if (window.PagoMP) PagoMP.proveedor(item);
         document.getElementById('pagar-desc-resumen').textContent = [item.descripcion, Documento.etiqueta(item)].filter(Boolean).join(' · ');
         document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         document.getElementById('pagar-monto-resumen').textContent = `S/ ${item.monto.toFixed(2)}`;

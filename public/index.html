@@ -8,6 +8,7 @@
     <title>CASTILLO ROBLES • Control Financiero y Pasivos</title>
     <link rel="stylesheet" href="/dist/tailwind.css">
     <script src="/vendor/lucide.js"></script>
+    <script src="https://sdk.mercadopago.com/js/v2" defer></script>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body class="bg-slate-100 text-slate-900 antialiased h-screen overflow-hidden flex flex-col font-sans">
@@ -109,6 +110,10 @@
                         <span>Evolución anual</span>
                     </button>
                     <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
+                    <button id="mp-configurar" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-semibold text-emerald-300 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="credit-card" class="w-4 h-4 text-emerald-400"></i>
+                        <span>Billetera y Tarjeta (MP)</span>
+                    </button>
                     <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
                     <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación ahora</button>
                     <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
@@ -783,6 +788,16 @@
                     </div>
                     <p class="mt-2">O registra un pago externo con el formulario inferior.</p>
                 </div>
+                <div id="mp-proveedor-box" class="hidden p-2.5 rounded bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <strong class="text-blue-900">Pago directo a Proveedor (Mercado Pago)</strong>
+                        <span id="mp-modo-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800"></span>
+                    </div>
+                    <p id="mp-nota-config" class="text-[11px] text-blue-800 hidden"></p>
+                    <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 transition-subtle">
+                        Pagar directo con Yape o Tarjeta
+                    </button>
+                </div>
                 <div>
                     <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Método de Pago</label>
                     <select id="pagar-metodo" required class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-800 font-medium">
@@ -1232,6 +1247,86 @@
         <button id="guardar-medios" class="rounded px-3 py-2 bg-slate-900 text-white text-sm">Guardar</button>
         <form method="dialog" class="inline"><button class="rounded border px-3 py-2 text-sm">Cancelar</button></form>
     </dialog>
+    <dialog id="mp-ajustes" class="panel-deudas">
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
+            <div>
+                <h2 class="font-bold text-base text-slate-900">Billetera digital y Tarjeta (Mercado Pago)</h2>
+                <p class="text-xs text-slate-600 mt-0.5">Configura los medios autorizados para pagar deudas de proveedores directo desde el sistema.</p>
+            </div>
+            <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
+        </div>
+        <p id="mp-creds-estado" class="text-xs p-2 rounded mb-3"></p>
+        <form id="mp-form-ajustes" class="space-y-3 text-xs">
+            <div class="space-y-2 p-2.5 rounded border border-slate-200 bg-slate-50">
+                <p class="font-semibold text-slate-800">Medios habilitados para el Asistente:</p>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" value="yape" class="rounded">
+                    <span><strong>Yape</strong> (Billetera digital · Celular + código de aprobación OTP)</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" value="tarjeta" class="rounded">
+                    <span><strong>Tarjeta de crédito / débito</strong> (Checkout API · Card Payment Brick)</span>
+                </label>
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Referencia de cuenta / tarjeta configurada (opcional)</label>
+                <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Ej. Visa Empresarial •••• 0604 / Yape Gerencia"
+                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
+            </div>
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Correo del pagador predeterminado (opcional)</label>
+                <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
+                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
+            </div>
+            <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="submit" class="rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3.5 py-1.5">Guardar configuración</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="mp-orden" class="panel-deudas">
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
+            <div>
+                <h2 class="font-bold text-base text-slate-900">Pago directo a Proveedor</h2>
+                <p id="mp-orden-empresa" class="text-xs text-slate-600 mt-0.5"></p>
+            </div>
+            <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
+        </div>
+        <div class="flex items-center justify-between p-2.5 rounded bg-slate-50 border border-slate-200 mb-3 text-xs">
+            <span class="font-semibold text-slate-700">Total a pagar:</span>
+            <strong id="mp-orden-total" class="text-base font-mono-numbers text-emerald-700">S/ 0.00</strong>
+        </div>
+        <div class="flex gap-2 mb-3">
+            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Yape (Billetera)</button>
+            <button type="button" id="mp-tab-tarjeta" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Tarjeta</button>
+        </div>
+        <div id="mp-panel-yape" class="hidden">
+            <form id="mp-form-yape" class="space-y-2.5 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Celular asociado a Yape (9 dígitos)</label>
+                    <input id="mp-yape-phone" type="tel" maxlength="9" inputmode="numeric" required placeholder="Ej. 987654321 (prueba: 111111111)"
+                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Código de aprobación Yape (OTP de 6 dígitos)</label>
+                    <input id="mp-yape-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="Ej. 123456 (generado en tu app Yape)"
+                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Correo de confirmación</label>
+                    <input id="mp-yape-email" type="email" required placeholder="pagador@empresa.pe"
+                        class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
+                </div>
+                <button type="submit" id="mp-btn-pagar-yape" class="w-full rounded bg-purple-700 hover:bg-purple-800 text-white font-semibold px-3 py-2">
+                    Confirmar pago con Yape
+                </button>
+            </form>
+        </div>
+        <div id="mp-panel-tarjeta" class="hidden">
+            <div id="mp-card-brick-container"></div>
+        </div>
+        <p id="mp-orden-estado" role="status" class="text-xs text-rose-700 font-medium mt-3"></p>
+    </dialog>
     <template id="linea-comprobante">
         <div class="linea-comprobante">
             <label>Descripción<input class="producto" type="text" maxlength="120" required placeholder="Ej. Papel A4"></label>
@@ -1247,6 +1342,7 @@
     <script src="/js/asistente.js"></script>
     <script src="/js/gerente.js"></script>
     <script src="/js/deudas.js"></script>
+    <script src="/js/mercadopago.js"></script>
     <script src="/js/app.js"></script>
 </body>
 </html>

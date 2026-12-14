@@ -99,6 +99,7 @@ function renderAppView() {
 
     const user = AUTH.getUser();
     Deudas.iniciar(user);
+    if (window.PagoMP) PagoMP.iniciar(user);
     viewLogin.classList.add('hidden');
     viewApp.classList.remove('hidden');
 
