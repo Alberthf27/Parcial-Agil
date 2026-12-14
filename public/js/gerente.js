@@ -291,7 +291,7 @@ window.GerenteModule = {
 
             tr.innerHTML = `
                 <td class="w-24 whitespace-nowrap">${semaforoHtml}</td>
-                <td class="font-medium text-slate-900 max-w-[150px] lg:max-w-[200px] truncate text-xs" title="${item.descripcion}">
+                <td class="font-medium text-slate-900 text-xs leading-snug" title="${item.descripcion}">
                     ${item.descripcion} ${Documento.etiqueta(item)}
                 </td>
                 <td class="w-24 whitespace-nowrap"><span class="chip-category capitalize text-[11px] px-1.5 py-0.5">${item.categoria}</span></td>
@@ -303,7 +303,7 @@ window.GerenteModule = {
             `;
 
             const proveedor = document.createElement('div');
-            proveedor.className = 'truncate text-xs text-slate-500';
+            proveedor.className = 'text-xs text-slate-500 mt-0.5';
             proveedor.textContent = item.beneficiario;
             tr.cells[1].append(proveedor);
             tbody.appendChild(tr);

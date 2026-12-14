@@ -321,13 +321,13 @@
                             <table class="w-full text-left dense-table text-slate-800">
                                 <thead class="sticky top-0 bg-slate-50 z-10 shadow-2xs">
                                     <tr>
-                                        <th class="w-32">Estado</th>
+                                        <th class="w-28">Estado</th>
                                         <th>Concepto</th>
-                                        <th class="w-52">Beneficiario</th>
-                                        <th class="w-40">Comprobante</th>
-                                        <th class="w-32">Vencimiento</th>
-                                        <th class="w-32 text-right">Importe</th>
-                                        <th class="w-36 text-center">Acciones</th>
+                                        <th class="w-40">Beneficiario</th>
+                                        <th class="w-36">Comprobante</th>
+                                        <th class="w-24">Vence</th>
+                                        <th class="w-24 text-right">Importe</th>
+                                        <th class="w-28 text-center">Acciones</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tabla-obligaciones-asistente">
@@ -773,11 +773,11 @@
     <!-- MODAL 2: REGISTRAR PAGO (CON MÉTODO Y DOBLE VERIFICACIÓN) -->
     <!-- ======================================================== -->
     <div id="modal-pagar-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded shadow-2xl max-w-sm w-full overflow-hidden border border-slate-300 max-h-[92vh] flex flex-col">
-            <div class="px-4 py-2.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
-                <div class="flex items-center gap-1.5">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-300 ring-1 ring-slate-900/15 max-h-[92vh] flex flex-col">
+            <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+                <div class="flex items-center gap-2">
                     <i data-lucide="receipt" class="w-4 h-4 text-emerald-600"></i>
-                    <h3 class="font-bold text-xs text-slate-900">Certificar Pago al 100%</h3>
+                    <h3 class="font-bold text-sm text-slate-900">Certificar Pago al 100%</h3>
                 </div>
                 <button type="button" class="btn-close-modal text-slate-400 hover:text-slate-700">
                     <i data-lucide="x" class="w-4 h-4"></i>
