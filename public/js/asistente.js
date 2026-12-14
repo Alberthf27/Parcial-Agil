@@ -1,3 +1,7 @@
+function horaLima() {
+    return new Date(Date.now() - 5 * 3600000).toISOString();
+}
+
 // asistente.js - Módulo de Gestión Operativa del Asistente
 
 function validarDocIdentidad(doc) {
@@ -6,8 +10,8 @@ function validarDocIdentidad(doc) {
     if (!/^\d+$/.test(limpio)) return { valido: false, mensaje: 'El RUC o DNI debe contener únicamente dígitos numéricos.' };
     if (limpio.length === 8) return { valido: true, tipo: 'DNI' };
     if (limpio.length === 11) {
-        if (!/^(10|20)\d{9}$/.test(limpio)) {
-            return { valido: false, mensaje: 'RUC inválido. Los RUC de personas o empresas en Perú deben iniciar con 10 o 20.' };
+        if (!/^(10|15|17|20)\d{9}$/.test(limpio)) {
+            return { valido: false, mensaje: 'RUC inválido. Los RUC de personas o empresas en Perú deben iniciar con 10, 15, 17 o 20.' };
         }
         return { valido: true, tipo: 'RUC' };
     }
@@ -20,18 +24,61 @@ function validarAnioCoherente(fechaStr) {
     return !isNaN(y) && y >= 2020 && y <= 2035;
 }
 
+function mostrarIdentidad(modo, tipo, item = {}) {
+    const visible = Documento.numerado(tipo);
+    const grupo = document.getElementById(modo + '-identidad');
+    grupo.classList.toggle('hidden', !visible);
+    for (const campo of ['serie','numero']) {
+        const input = document.getElementById(modo + '-' + campo);
+        input.disabled = !visible;
+        input.required = visible;
+        input.value = item[campo] || '';
+    }
+    document.getElementById(modo + '-serie').placeholder =
+        tipo === 'Boleta de Venta' ? 'B001' : tipo === 'Recibo por Honorarios' ? 'E001' : 'F001';
+    avisoProveedor(modo);
+}
+
+function leerIdentidad(modo, tipo, ruc) {
+    const grupo = document.getElementById(modo + '-identidad');
+    const [serie, numero] = grupo.querySelectorAll('input');
+    const identidad = Documento.validar(tipo, ruc, serie.disabled ? null : serie.value,
+        numero.disabled ? null : numero.value);
+    return {...identidad, confirmar_razon_social:document.getElementById(modo + '-confirmar-ruc').checked};
+}
+
+function avisoProveedor(modo, respuesta) {
+    const alerta = document.getElementById(modo + '-alerta-ruc');
+    const check = alerta.querySelector('input');
+    check.checked = false;
+    check.required = Boolean(respuesta);
+    alerta.classList.toggle('hidden', !respuesta);
+    if (respuesta) {
+        alerta.querySelector('span').textContent = 'Este RUC figura como «' + respuesta.proveedor +
+            '». Confirmo que revisé la nueva razón social y deseo continuar.';
+        check.focus();
+    }
+}
+
 window.AsistenteModule = {
     obligaciones: [],
     paginaActual: 1,
     ITEMS_POR_PAGINA: 15,
 
     init: async () => {
-        const hoy = new Date();
+
+        AsistenteModule.paginaActual = 1;
+        document.getElementById('buscador-asistente').value = '';
+        document.getElementById('filtro-categoria-asistente').value = 'todas';
         const selMes = document.getElementById('filtro-mes-asistente');
         const selAnio = document.getElementById('filtro-anio-asistente');
-        if (selMes) selMes.value = (hoy.getMonth() + 1).toString();
-        if (selAnio) selAnio.value = hoy.getFullYear().toString();
+        const hoy = horaLima();
+        configurarPeriodo(selAnio, selMes, false);
+        selMes.value = String(Number(hoy.slice(5, 7)));
+        selAnio.value = hoy.slice(0, 4);
+        document.getElementById('filtro-estado-asistente').value = 'todos';
 
+        document.getElementById('btn-open-modal-crear').classList.toggle('hidden', AUTH.isGerente());
         AsistenteModule.bindEvents();
         await AsistenteModule.cargarObligaciones();
     },
@@ -46,7 +93,18 @@ window.AsistenteModule = {
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
         const buscador = document.getElementById('buscador-asistente');
-        // Sanitización en tiempo real de RUC/DNI (solo dígitos)
+        // Evitar que el navegador convierta un dato pegado en otro número válido.
+        for (const id of ['crear-ruc','editar-ruc','pagar-nro-operacion']) {
+            const campo = document.getElementById(id);
+            campo.addEventListener('paste', e => {
+                const valor = e.clipboardData.getData('text');
+                if (!/^\d+$/.test(valor) || campo.value.length + valor.length -
+                    (campo.selectionEnd - campo.selectionStart) > campo.maxLength) {
+                    e.preventDefault();
+                    window.Toast.warning('Revisa el número. Pega solo dígitos y respeta la longitud del campo.');
+                }
+            });
+        }
         const inputCrearRuc = document.getElementById('crear-ruc');
         const inputEditarRuc = document.getElementById('editar-ruc');
         const soloDigitosRuc = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11); };
@@ -65,6 +123,12 @@ window.AsistenteModule = {
         if (inputEditarMonto) inputEditarMonto.addEventListener('keydown', blockInvalidAmountKeys);
 
         // Sanitización de N° Operación (solo dígitos)
+        for (const id of ['crear-monto','editar-monto','crear-interes','crear-num-cuotas']) {
+            const input = document.getElementById(id);
+            input.addEventListener('input', () => {
+                input.setCustomValidity(/[eE+\-]/.test(input.value) ? 'Usa números sin signos ni exponentes.' : '');
+            });
+        }
         const inputNroOp = document.getElementById('pagar-nro-operacion');
         if (inputNroOp) {
             inputNroOp.addEventListener('input', (e) => {
@@ -74,14 +138,26 @@ window.AsistenteModule = {
 
 
         const resetYcargar = () => {
+            configurarPeriodo(filtroAnio, filtroMes, filtroEst.value === 'pagado');
             AsistenteModule.paginaActual = 1;
             AsistenteModule.cargarObligaciones();
         };
 
-        if (filtroMes) filtroMes.onchange = resetYcargar;
-        if (filtroAnio) filtroAnio.onchange = resetYcargar;
+        const filtroModo = document.getElementById('filtro-modo-asistente');
+        if (filtroModo) filtroModo.onchange = resetYcargar;
+        filtroMes.onchange = () => {
+            if (filtroMes.value !== 'todos' && filtroAnio.value === 'todos') {
+                filtroAnio.value = horaLima().slice(0, 4);
+            }
+            resetYcargar();
+        };
+        filtroAnio.onchange = () => {
+            resetYcargar();
+        };
         if (filtroCat) filtroCat.onchange = resetYcargar;
-        if (filtroEst) filtroEst.onchange = resetYcargar;
+        filtroEst.onchange = () => {
+            resetYcargar();
+        };
         if (btnRefresh) btnRefresh.onclick = resetYcargar;
 
         if (buscador) {
@@ -158,19 +234,36 @@ window.AsistenteModule = {
             if (avisoCrear) avisoCrear.classList.add('hidden');
         };
 
+        const selectTipoInteres = document.getElementById('crear-tipo-interes');
         const actualizarSimuladorPrestamo = () => {
             if (selectCatCrear.value !== 'prestamo') return;
 
             const monto = parseFloat(inputMonto.value) || 0;
             const tasa = parseFloat(inputInteres.value) || 0;
             const cuotas = parseInt(inputNumCuotas.value, 10) || 1;
+            const tipoInteres = selectTipoInteres ? selectTipoInteres.value : 'simple';
 
-            const interesCalculado = +(monto * (tasa / 100)).toFixed(2);
-            const totalDeuda = +(monto + interesCalculado).toFixed(2);
+            const capitalCents = Math.round(monto * 100);
+            let totalCents;
+            if (tipoInteres === 'compuesto' && tasa > 0) {
+                const i = tasa / 100;
+                if (cuotas > 1) {
+                    const factor = Math.pow(1 + i, cuotas);
+                    const cuotaExacta = capitalCents * (i * factor) / (factor - 1);
+                    totalCents = Math.round(cuotaExacta * cuotas);
+                } else {
+                    totalCents = Math.round(capitalCents * (1 + i));
+                }
+            } else {
+                totalCents = capitalCents + Math.round(capitalCents * tasa / 100);
+            }
+
+            const totalDeuda = totalCents / 100;
+            const interesCalculado = Math.max(0, (totalCents - capitalCents) / 100);
             const cuotaMes = cuotas > 0 ? +(totalDeuda / cuotas).toFixed(2) : totalDeuda;
 
             if (calcCapital) calcCapital.textContent = `S/ ${monto.toFixed(2)}`;
-            if (calcTasaLbl) calcTasaLbl.textContent = `${tasa}%`;
+            if (calcTasaLbl) calcTasaLbl.textContent = tipoInteres === 'compuesto' ? `${tasa}% TEM` : `${tasa}%`;
             if (calcInteres) calcInteres.textContent = `+ S/ ${interesCalculado.toFixed(2)}`;
             if (calcTotal) calcTotal.textContent = `S/ ${totalDeuda.toFixed(2)}`;
             if (displayMontoCuota) displayMontoCuota.textContent = `S/ ${cuotaMes.toFixed(2)}`;
@@ -184,6 +277,7 @@ window.AsistenteModule = {
         if (inputMonto) inputMonto.addEventListener('input', actualizarSimuladorPrestamo);
         if (inputInteres) inputInteres.addEventListener('input', actualizarSimuladorPrestamo);
         if (inputNumCuotas) inputNumCuotas.addEventListener('input', actualizarSimuladorPrestamo);
+        if (selectTipoInteres) selectTipoInteres.addEventListener('change', actualizarSimuladorPrestamo);
 
         if (modManual && modAuto) {
             modManual.onchange = () => {
@@ -208,13 +302,6 @@ window.AsistenteModule = {
             ocultarAvisoCrear();
             const fEmis = inputEmision.value;
             const fVenc = inputVencimiento.value;
-            const cat = selectCatCrear.value;
-            const hoyISO = new Date().toISOString().split('T')[0];
-
-            if (cat === 'prestamo' && fEmis && fEmis < hoyISO) {
-                mostrarAvisoCrear('La fecha del préstamo no puede ser anterior a la fecha actual.', 'error');
-                return false;
-            }
 
             if (fEmis && fVenc && !inputVencimiento.disabled && fVenc < fEmis) {
                 mostrarAvisoCrear('La fecha de vencimiento no puede ser anterior a la emisión.', 'error');
@@ -234,10 +321,21 @@ window.AsistenteModule = {
             inputVencimiento.addEventListener('change', validarFechasReactivo);
         }
 
+        const selectorTipo = document.getElementById('crear-tipo-comprobante');
+        selectorTipo.onchange = () => mostrarIdentidad('crear', selectorTipo.value);
+        for (const modo of ['crear','editar']) {
+            for (const campo of ['ruc','beneficiario']) {
+                document.getElementById(modo + '-' + campo).addEventListener('input', () => avisoProveedor(modo));
+            }
+        }
+
         if (btnOpenCrear) {
             btnOpenCrear.onclick = () => {
                 formCrear.reset();
-                const hoyStr = new Date().toISOString().split('T')[0];
+                Desglose.crear.abrir();
+                mostrarIdentidad('crear', selectorTipo.value);
+                const hoyStr = horaLima().slice(0,10);
+                inputEmision.max = hoyStr;
                 document.getElementById('crear-emision').value = hoyStr;
                 document.getElementById('crear-vencimiento').value = hoyStr;
                 document.getElementById('crear-vencimiento').disabled = false;
@@ -275,6 +373,7 @@ window.AsistenteModule = {
                         if (tipoComp) tipoComp.value = 'Factura Electrónica';
                     }
                 }
+                mostrarIdentidad('crear', tipoComp.value);
             };
         }
 
@@ -289,7 +388,7 @@ window.AsistenteModule = {
                 const descripcion = document.getElementById('crear-descripcion').value.trim();
                 const beneficiario = document.getElementById('crear-beneficiario').value.trim();
                 const ruc_beneficiario = document.getElementById('crear-ruc').value.trim();
-                const monto = parseFloat(document.getElementById('crear-monto').value);
+                const monto = document.getElementById('crear-monto').value;
                 const fecha_emision = document.getElementById('crear-emision').value;
                 let fecha_vencimiento = document.getElementById('crear-vencimiento').value;
 
@@ -299,7 +398,7 @@ window.AsistenteModule = {
                     return;
                 }
 
-                if (!validarAnioCoherente(fecha_emision) || !validarAnioCoherente(fecha_vencimiento)) {
+                if (!validarAnioCoherente(fecha_emision) || (!inputVencimiento.disabled && !validarAnioCoherente(fecha_vencimiento))) {
                     mostrarAvisoCrear('Las fechas deben tener un año válido de 4 dígitos entre 2020 y 2035.', 'error');
                     return;
                 }
@@ -313,13 +412,16 @@ window.AsistenteModule = {
                     fecha_vencimiento = fecha_emision;
                 }
 
+                const identidad = leerIdentidad('crear', tipo_comprobante, ruc_beneficiario);
+                if (identidad.error) return mostrarAvisoCrear(identidad.error, 'error');
                 try {
                     const res = await API.crearObligacion({
+                        detalles:Desglose.crear.leer(),
+                        ...identidad,
                         categoria,
                         tipo_comprobante,
                         descripcion,
                         beneficiario,
-                        ruc_beneficiario,
                         ruc_beneficiario,
                         monto,
                         fecha_emision,
@@ -327,9 +429,11 @@ window.AsistenteModule = {
                         cuota_info,
                         generar_cuotas: esAutoCuotas,
                         num_cuotas,
-                        tasa_interes
+                        tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
+                        tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
                     });
 
+                    if (res.confirmar_razon_social) return avisoProveedor('crear',res);
                     if (res.ok) {
                         modalCrear.classList.add('hidden');
                         window.Toast.success(res.mensaje || 'Obligación registrada con éxito en el sistema.');
@@ -357,6 +461,14 @@ window.AsistenteModule = {
         if (inputArchivo) {
             inputArchivo.onchange = (e) => {
                 const file = e.target.files[0];
+                checkDeclaracion.checked = false;
+                previewPlaceholder.classList.remove('hidden');
+                previewContainer.classList.add('hidden');
+                if (file && (!file.size || file.size > 10*1024*1024 || !/\.(jpe?g|png|webp|pdf)$/i.test(file.name))) {
+                    inputArchivo.value = '';
+                    window.Toast.warning('Usa JPG, PNG, WEBP o PDF no vacío de hasta 10 MB.');
+                    return;
+                }
                 if (file) {
                     previewPlaceholder.classList.add('hidden');
                     previewContainer.classList.remove('hidden');
@@ -398,8 +510,8 @@ window.AsistenteModule = {
                     return;
                 }
 
-                if (!nro_operacion) {
-                    window.Toast.warning('Debe ingresar el código de operación bancaria.');
+                if (!Number(nro_operacion)) {
+                    window.Toast.warning('El número de operación no puede contener solo ceros.');
                     return;
                 }
 
@@ -409,10 +521,12 @@ window.AsistenteModule = {
                 }
 
                 const formData = new FormData();
+                formData.append('revision',formPagar.dataset.revision);
                 formData.append('fecha_pago', fecha_pago);
                 formData.append('hora_pago', hora_pago);
                 formData.append('nro_operacion', nro_operacion);
                 formData.append('metodo_pago', metodo_pago);
+                formData.append('declaracion', String(checkDeclaracion.checked));
                 formData.append('comprobante', file);
 
                 btnSubmitPago.disabled = true;
@@ -465,7 +579,7 @@ window.AsistenteModule = {
                 const descripcion = document.getElementById('editar-descripcion').value.trim();
                 const beneficiario = document.getElementById('editar-beneficiario').value.trim();
                 const ruc_beneficiario = document.getElementById('editar-ruc').value.trim();
-                const monto = parseFloat(document.getElementById('editar-monto').value);
+                const monto = document.getElementById('editar-monto').value;
                 const fecha_emision = document.getElementById('editar-emision').value;
                 const fecha_vencimiento = document.getElementById('editar-vencimiento').value;
                 const cuota_info = categoria === 'prestamo' ? document.getElementById('editar-cuota').value.trim() : null;
@@ -486,8 +600,12 @@ window.AsistenteModule = {
                     return;
                 }
 
+                const identidad = leerIdentidad('editar', formEditar.dataset.tipo, ruc_beneficiario);
+                if (identidad.error) return window.Toast.error(identidad.error);
                 try {
                     const res = await API.editarObligacion(id, {
+                        detalles:Desglose.editar.leer(), revision:formEditar.dataset.revision,
+                        ...identidad,
                         categoria,
                         descripcion,
                         beneficiario,
@@ -498,6 +616,7 @@ window.AsistenteModule = {
                         cuota_info
                     });
 
+                    if (res.confirmar_razon_social) return avisoProveedor('editar',res);
                     if (res.ok) {
                         modalEditar.classList.add('hidden');
                         window.Toast.success('Obligación actualizada exitosamente.');
@@ -521,7 +640,7 @@ window.AsistenteModule = {
                 const motivo = document.getElementById('anular-motivo').value.trim();
 
                 try {
-                    const res = await API.anularObligacion(id, motivo);
+                    const res = await API.anularObligacion(id, motivo, formAnular.dataset.revision);
                     if (res.ok) {
                         modalAnular.classList.add('hidden');
                         window.Toast.info('Obligación anulada y retirada de los pasivos exigibles.');
@@ -536,13 +655,17 @@ window.AsistenteModule = {
         }
     },
 
+    solicitud: 0,
     cargarObligaciones: async () => {
+        const turno = ++AsistenteModule.solicitud;
+        const filtroModo = document.getElementById('filtro-modo-asistente');
         const filtroMes = document.getElementById('filtro-mes-asistente');
         const filtroAnio = document.getElementById('filtro-anio-asistente');
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const buscador = document.getElementById('buscador-asistente');
 
+        const modoVal = filtroModo ? filtroModo.value : 'actual';
         const mesVal = filtroMes && filtroMes.value !== 'todos' ? filtroMes.value : undefined;
         const anioVal = filtroAnio && filtroAnio.value !== 'todos' ? filtroAnio.value : undefined;
         const catVal = filtroCat ? filtroCat.value : 'todas';
@@ -550,7 +673,9 @@ window.AsistenteModule = {
         const q = buscador ? buscador.value.trim() : '';
 
         try {
+            const vista = (!mesVal && !anioVal && modoVal === 'actual') ? 'periodo' : modoVal;
             const res = await API.getObligaciones({
+                vista,
                 mes: mesVal,
                 anio: anioVal,
                 categoria: catVal,
@@ -558,11 +683,11 @@ window.AsistenteModule = {
                 q
             });
 
-            if (res.ok) {
-                AsistenteModule.obligaciones = res.obligaciones || [];
-                AsistenteModule.renderTabla();
-                AsistenteModule.actualizarContadores();
-            }
+            if (turno !== AsistenteModule.solicitud) return;
+            if (!res.ok) return window.Toast.error(res.mensaje);
+            AsistenteModule.obligaciones = res.obligaciones || [];
+            AsistenteModule.renderTabla();
+            AsistenteModule.actualizarContadores();
         } catch (error) {
             console.error('Error cargando obligaciones:', error);
             window.Toast.error('No se pudo sincronizar el listado con el servidor.');
@@ -573,12 +698,11 @@ window.AsistenteModule = {
         let vencidos = 0;
         let porVencer = 0;
         let programados = 0;
-        let pagados = 0;
+
 
         AsistenteModule.obligaciones.forEach(o => {
             if (o.estado === 'anulado') return;
-            if (o.estado === 'pagado') pagados++;
-            else if (o.semaforo.codigo === 'vencido') vencidos++;
+            if (o.semaforo.codigo === 'vencido') vencidos++;
             else if (o.semaforo.codigo === 'por_vencer') porVencer++;
             else programados++;
         });
@@ -586,7 +710,7 @@ window.AsistenteModule = {
         document.getElementById('asistente-count-vencidos').textContent = vencidos;
         document.getElementById('asistente-count-porvencer').textContent = porVencer;
         document.getElementById('asistente-count-programados').textContent = programados;
-        document.getElementById('asistente-count-pagados').textContent = pagados;
+        document.getElementById('asistente-count-pendientes').textContent = vencidos + porVencer + programados;
     },
 
     renderTabla: () => {
@@ -633,7 +757,7 @@ window.AsistenteModule = {
         itemsPagina.forEach(item => {
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50 transition-subtle border-b border-slate-100 cursor-pointer';
-            tr.onclick = () => AsistenteModule.abrirDetalle(item.id);
+            tr.onclick = () => AsistenteModule.abrirDetalle(item);
 
             // Etiquetas sólidas de alto contraste con iconos simbólicos y texto descriptivo
             let semaforoHtml = '';
@@ -682,7 +806,7 @@ window.AsistenteModule = {
                             class="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-subtle" title="Editar obligación">
                             <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                         </button>
-                        <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.eliminarObligacion(${item.id})"
+                        <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.abrirModalAnular(${item.id})"
                             class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-subtle" title="Anular obligación">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
@@ -690,6 +814,7 @@ window.AsistenteModule = {
                 `;
             }
 
+            if (AUTH.isGerente() && item.estado === 'pendiente') actionHtml = 'Solo lectura';
             tr.innerHTML = `
                 <td>${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 max-w-sm truncate text-[14.5px]" title="${item.descripcion}">
@@ -698,7 +823,7 @@ window.AsistenteModule = {
                 <td class="text-slate-700 max-w-[200px] truncate text-[13.5px]" title="${item.beneficiario}">
                     ${item.beneficiario}
                 </td>
-                <td><span class="chip-category">${item.tipo_comprobante || 'Factura'}</span></td>
+                <td><span class="chip-category">${item.tipo_comprobante || 'Factura'}</span><span class="block text-xs font-mono">${Documento.etiqueta(item)}</span></td>
                 <td class="font-mono-numbers text-slate-600 text-[13.5px] whitespace-nowrap" title="${item.fecha_vencimiento}">${typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento}</td>
                 <td class="text-right font-mono-numbers font-semibold text-slate-900 text-[15px]">
                     S/ ${item.monto.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -716,12 +841,16 @@ window.AsistenteModule = {
         const item = AsistenteModule.obligaciones.find(o => o.id === id);
         if (!item) return;
 
+        document.getElementById('form-editar-obligacion').dataset.tipo = item.tipo_comprobante;
+        mostrarIdentidad('editar',item.tipo_comprobante,item);
         document.getElementById('editar-id').value = item.id;
         document.getElementById('editar-categoria').value = item.categoria;
         document.getElementById('editar-descripcion').value = item.descripcion;
         document.getElementById('editar-beneficiario').value = item.beneficiario;
         document.getElementById('editar-ruc').value = item.ruc_beneficiario || '';
         document.getElementById('editar-monto').value = item.monto;
+        document.getElementById('form-editar-obligacion').dataset.revision = item.revision;
+        Desglose.editar.abrir(item.detalles);
         document.getElementById('editar-emision').value = item.fecha_emision;
         document.getElementById('editar-vencimiento').value = item.fecha_vencimiento;
 
@@ -739,34 +868,7 @@ window.AsistenteModule = {
         if (window.lucide) window.lucide.createIcons();
     },
 
-    eliminarObligacion: async (id) => {
-        const item = AsistenteModule.obligaciones.find(o => o.id === id);
-        if (!item) return;
-
-        window.mostrarConfirmacion({
-            titulo: 'Anular Obligación Pendiente',
-            subtitulo: `¿Deseas anular "${item.descripcion}"?`,
-            mensaje: `Esta acción retirará el compromiso de pago de S/ ${item.monto.toFixed(2)} (${item.beneficiario}) del sistema de Castillo Robles.`,
-            textoBoton: 'Sí, Anular Obligación',
-            esPeligroso: true,
-            onConfirm: async () => {
-                try {
-                    const res = await API.eliminarObligacion(id);
-                    if (res.ok) {
-                        window.Toast.success('Obligación anulada y retirada correctamente.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        window.Toast.error(res.mensaje || 'No se pudo retirar la obligación.');
-                    }
-                } catch (e) {
-                    window.Toast.error('Error de conexión con el servidor.');
-                }
-            }
-        });
-    },
-
-    abrirDetalle: (id) => {
-        const item = AsistenteModule.obligaciones.find(o => o.id === id);
+    abrirDetalle: (item) => {
         if (!item) return;
 
         const modal = document.getElementById('modal-detalle-obligacion');
@@ -787,7 +889,8 @@ window.AsistenteModule = {
         document.getElementById('detalle-semaforo-tiempo').textContent = item.semaforo ? (item.semaforo.detalle_tiempo || item.semaforo.etiqueta) : '';
         document.getElementById('detalle-monto').textContent = `S/ ${(item.monto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         document.getElementById('detalle-concepto').textContent = item.descripcion;
-        document.getElementById('detalle-tipo-comprobante').textContent = item.tipo_comprobante || 'Factura Electrónica';
+        Desglose.mostrar(document.getElementById('detalle-lineas'),item.detalles);
+        document.getElementById('detalle-tipo-comprobante').textContent = [item.tipo_comprobante, Documento.etiqueta(item)].filter(Boolean).join(' · ');
         document.getElementById('detalle-beneficiario').textContent = item.beneficiario;
         document.getElementById('detalle-ruc').textContent = item.ruc_beneficiario || 'No especificado (S/N)';
         document.getElementById('detalle-fecha-emision').textContent = item.fecha_emision || 'No registrada';
@@ -834,14 +937,18 @@ window.AsistenteModule = {
         const item = AsistenteModule.obligaciones.find(o => o.id === id);
         if (!item) return;
 
-        const ahora = new Date();
+        const ahora = horaLima();
         document.getElementById('pagar-id').value = item.id;
-        document.getElementById('pagar-desc-resumen').textContent = item.descripcion;
+        document.getElementById('form-pagar-obligacion').dataset.revision = item.revision;
+        Desglose.mostrar(document.getElementById('pagar-lineas'),item.detalles);
+        Deudas.proveedor(item);
+        if (window.PagoMP) PagoMP.proveedor(item);
+        document.getElementById('pagar-desc-resumen').textContent = [item.descripcion, Documento.etiqueta(item)].filter(Boolean).join(' · ');
         document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         document.getElementById('pagar-monto-resumen').textContent = `S/ ${item.monto.toFixed(2)}`;
-        document.getElementById('pagar-fecha').value = ahora.toISOString().split('T')[0];
+        document.getElementById('pagar-fecha').value = ahora.slice(0,10);
         const inputHoraPagar = document.getElementById('pagar-hora');
-        if (inputHoraPagar) inputHoraPagar.value = ahora.toTimeString().slice(0, 5);
+        if (inputHoraPagar) inputHoraPagar.value = ahora.slice(11,16);
         document.getElementById('pagar-nro-operacion').value = '';
 
         const selMetodo = document.getElementById('pagar-metodo');
@@ -865,6 +972,7 @@ window.AsistenteModule = {
         if (!item) return;
 
         document.getElementById('anular-id').value = item.id;
+        document.getElementById('form-anular-obligacion').dataset.revision = item.revision;
         document.getElementById('anular-concepto-resumen').textContent = `${item.descripcion} — S/ ${item.monto.toFixed(2)} (${item.beneficiario})`;
         document.getElementById('anular-motivo').value = '';
 

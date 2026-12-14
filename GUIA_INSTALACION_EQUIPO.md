@@ -44,14 +44,14 @@ Para que todos compartamos la misma información en la nube en tiempo real:
 1. Crea un archivo llamado `.env` en la raíz del proyecto (puedes duplicar el archivo `.env.example`).
 2. Pega dentro la cadena de conexión de Neon que compartió el equipo:
    ```env
-   PORT=3000
-   DATABASE_URL=postgresql://neondb_owner:tu_password@ep-xyz.us-east-2.aws.neon.tech/neondb?sslmode=require
+   PORT=3001
+   DATABASE_URL=postgresql://neondb_owner:tu_password@ep-xyz.sa-east-1.aws.neon.tech/sistema_pagos?sslmode=verify-full
    ```
 
 #### Opción B: Modo Local / Offline (Sin internet)
 Si estás en la universidad sin conexión o prefieres probar en local:
 - No necesitas configurar nada. Deja el archivo `.env` vacío o no lo crees.
-- El sistema detectará automáticamente que no hay internet/Neon y **activará su base de datos local** (`data/local_db.json`) para que el sistema funcione al 100% sin caerse.
+- Sin `DATABASE_URL` se usa `data/local_db.json`. Si se configura PostgreSQL y falla la conexión, el inicio se detiene para evitar escrituras en otra base.
 
 ---
 
@@ -65,7 +65,7 @@ npm start
 Verás en tu consola un mensaje como este:
 ```text
 =======================================================
-✅ CashFlow Guard escuchando en: http://localhost:3000
+✅ CashFlow Guard escuchando en: http://localhost:3001
 💼 Perfil Gerente:   usuario: gerente   | clave: gerente123
 📋 Perfil Asistente: usuario: asistente | clave: asistente123
 💾 Base de Datos:    Neon PostgreSQL (o Local Fallback)
@@ -76,7 +76,7 @@ Verás en tu consola un mensaje como este:
 
 ### Paso 5: Abrir la Aplicación en tu Navegador
 Abre Google Chrome, Edge o tu navegador preferido e ingresa a:  
-👉 **http://localhost:3000**
+👉 **http://localhost:3001**
 
 ---
 

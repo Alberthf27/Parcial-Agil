@@ -86,8 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
 
-    // 4. Render inicial según sesión previa
-    renderAppView();
+
 
     // 5. Renderizar iconos Lucide
     if (window.lucide) {

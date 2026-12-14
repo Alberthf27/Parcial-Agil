@@ -3,7 +3,7 @@ const fs = require('fs');
 const { execSync } = require('child_process');
 const { chromium } = require('playwright');
 
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = 'http://localhost:3001';
 const FFMPEG_PATH = 'C:\\Users\\User\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-8.1.1-full_build\\bin\\ffmpeg.exe';
 
 async function recordBentoDemo() {
@@ -76,6 +76,8 @@ async function recordBentoDemo() {
     await page.selectOption('#crear-tipo-comprobante', 'Factura Electrónica');
     await page.fill('#crear-beneficiario', `TELEFÓNICA DEL PERÚ #${uid}`);
     await page.fill('#crear-ruc', '20100130201');
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', Date.now().toString().slice(-8));
     await page.fill('#crear-descripcion', `Servicio de Fibra Óptica Troncal #${uid}`);
     await page.fill('#crear-monto', (1300 + parseInt(uid % 400, 10)).toFixed(2));
     await page.fill('#crear-emision', '2026-10-25');

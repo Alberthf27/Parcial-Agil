@@ -266,3 +266,28 @@ body {
 ::-webkit-scrollbar-thumb:hover {
     background: #94a3b8;
 }
+
+.panel-deudas { margin:auto; padding:24px; color:#13243b; border:0; border-radius:14px; width:min(960px,95vw); max-height:88vh; overflow:auto }
+.panel-deudas::backdrop { background:rgb(15 23 42 / .55) }
+#config-demo { max-width:460px }
+#barras { display:grid; grid-template-columns:repeat(12,1fr); min-width:780px; gap:6px; margin:10px 0 4px; border-bottom:1px solid #cbd5e1 }
+#barras button { height:206px; display:flex; align-items:center; flex-direction:column; justify-content:flex-end; gap:6px; font-size:11px; font-variant-numeric:tabular-nums; padding:8px 3px; border-radius:6px 6px 0 0; cursor:pointer; transition:background-color .15s ease }
+#barras button:hover, #barras [aria-pressed=true] { background:#eff6ff; color:#1e40af }
+#barras [aria-pressed=true] { outline:1px solid #bfdbfe }
+#barras .barra-col { width:56%; border-radius:4px 4px 0 0; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; transition:height .25s ease }
+#barras .barra-pendiente { background:#2563eb; width:100% }
+#barras .barra-pagada { background:#10b981; width:100% }
+#barras [aria-pressed=true] .barra-pendiente { background:#1d4ed8 }
+#filas-detalle { margin-top:8px }
+#modal-pagar-obligacion > div { max-height:95vh; overflow-y:auto }
+
+.desglose,.resumen-desglose { padding:9px 10px; border:1px solid #dbe3ef; background:#f8fafc; border-radius:6px; font-size:12px; color:#1e293b }
+.desglose output { display:block; margin-top:5px; font-size:11px; color:#475569 }
+.linea-comprobante { display:grid; grid-template-columns:minmax(0,2fr) minmax(38px,.65fr) minmax(60px,1fr) auto 22px; gap:6px; align-items:end; margin:7px 0; font-size:11px }
+.linea-comprobante input { display:block; width:100%; padding:5px; border:1px solid #cbd5e1; border-radius:4px; background:white; font-size:12px }
+.linea-comprobante span { line-height:28px; font-variant-numeric:tabular-nums; font-weight:600 }
+.linea-comprobante button { font-size:18px; color:#be123c }
+.resumen-desglose summary { cursor:pointer; font-weight:600 }
+.resumen-desglose div { margin-top:6px; overflow-wrap:anywhere }
+#crear-monto:read-only,#editar-monto:read-only { background:#eff6ff; color:#1e40af }
+@media(max-width:530px) { .linea-comprobante { grid-template-columns:1fr 1fr auto 22px } .linea-comprobante label:first-child { grid-column:1/-1 } }

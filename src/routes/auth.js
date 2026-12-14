@@ -7,7 +7,7 @@ router.post('/login', async (req, res) => {
     try {
         const { username, password } = req.body;
 
-        if (!username || !password) {
+        if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password.trim() || username.length > 50 || Buffer.byteLength(password) > 72) {
             return res.status(400).json({
                 ok: false,
                 mensaje: 'Debe ingresar su usuario y contraseña.'
@@ -18,8 +18,8 @@ router.post('/login', async (req, res) => {
         const cleanPass = password.trim();
 
         const result = await db.query(
-            'SELECT id, username, password_hash, nombre_completo, rol FROM usuarios WHERE username = $1',
-            [cleanUser]
+            'SELECT id, username, nombre_completo, rol FROM usuarios WHERE username = $1 AND password_hash = crypt($2, password_hash)',
+            [cleanUser, cleanPass]
         );
 
         if (!result.rows || result.rows.length === 0) {
@@ -31,24 +31,11 @@ router.post('/login', async (req, res) => {
 
         const user = result.rows[0];
 
-        // Verificación de credenciales (en MVP manejamos hash/texto directo)
-        if (user.password_hash !== cleanPass) {
-            return res.status(401).json({
-                ok: false,
-                mensaje: 'Usuario o contraseña incorrectos.'
-            });
-        }
-
-        // Retornar información de sesión
+        req.session.usuario = { id:user.id, username:user.username, nombre_completo:user.nombre_completo, rol:user.rol };
         res.json({
             ok: true,
             mensaje: 'Inicio de sesión exitoso.',
-            usuario: {
-                id: user.id,
-                username: user.username,
-                nombre_completo: user.nombre_completo,
-                rol: user.rol
-            }
+            usuario: req.session.usuario
         });
     } catch (error) {
         console.error('Error en /api/auth/login:', error);
@@ -58,5 +45,8 @@ router.post('/login', async (req, res) => {
         });
     }
 });
+
+router.get('/session', (req,res) => res.set('Cache-Control','no-store').json({usuario:req.session.usuario || null}));
+router.post('/logout', (req,res) => req.session.destroy(() => res.clearCookie('connect.sid').sendStatus(204)));
 
 module.exports = router;

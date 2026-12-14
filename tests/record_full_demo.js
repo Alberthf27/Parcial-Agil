@@ -3,7 +3,7 @@ const fs = require('fs');
 const { execSync } = require('child_process');
 const { chromium } = require('playwright');
 
-const BASE_URL = process.env.TEST_URL || 'http://localhost:3000';
+const BASE_URL = process.env.TEST_URL || 'http://localhost:3001';
 const FFMPEG_PATH = 'C:\\Users\\User\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-8.1.1-full_build\\bin\\ffmpeg.exe';
 
 async function recordFullDemo() {
@@ -81,6 +81,8 @@ async function recordFullDemo() {
     await page.selectOption('#crear-categoria', 'proveedores');
     await page.fill('#crear-beneficiario', `Distribuidora Nacional ${uniqueId}`);
     await page.fill('#crear-ruc', '20601234567');
+    await page.fill('#crear-serie', 'F001');
+    await page.fill('#crear-numero', Date.now().toString().slice(-8));
     await page.fill('#crear-descripcion', `Suministro de Materiales Lote #${uniqueId}`);
     await page.fill('#crear-monto', '1450.00');
     

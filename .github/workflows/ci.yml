@@ -1,0 +1,29 @@
+name: CI Tests
+
+on:
+  push:
+    branches: [main, feat/*, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run business rules & regression tests
+        run: node tests/validaciones.test.js
+
+      - name: Run Mercado Pago Orders API tests
+        run: node tests/mercadopago.test.js

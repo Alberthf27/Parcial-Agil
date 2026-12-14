@@ -6,7 +6,12 @@ window.GerenteModule = {
     ITEMS_POR_PAGINA: 15,
 
     init: async () => {
+        GerenteModule.paginaActual = 1;
+        document.getElementById('buscador-gerente').value = '';
+        document.getElementById('filtro-estado-gerente').value = 'todos';
+        document.getElementById('filtro-categoria-gerente').value = 'todas';
         GerenteModule.setDefaultPeriod();
+        Deudas.periodo();
         if (!GerenteModule.eventsBound) {
             GerenteModule.bindEvents();
             GerenteModule.eventsBound = true;
@@ -15,19 +20,24 @@ window.GerenteModule = {
     },
 
     setDefaultPeriod: () => {
-        const hoy = new Date();
+        const hoy = new Date(horaLima().slice(0,10) + "T12:00:00");
         const mesActual = (hoy.getMonth() + 1).toString();
         const anioActual = hoy.getFullYear().toString();
 
         const selMes = document.getElementById('gerente-mes');
         const selAnio = document.getElementById('gerente-anio');
+        const ajustar = () => configurarPeriodo(selAnio, selMes, true);
+        configurarPeriodo(selAnio, selMes, false);
+        selAnio.onchange = () => { ajustar(); Deudas.periodo(); };
         if (selMes) selMes.value = mesActual;
         if (selAnio) selAnio.value = anioActual;
+        ajustar();
 
         const filtroMesAuditoria = document.getElementById('filtro-mes-gerente');
         const filtroAnioAuditoria = document.getElementById('filtro-anio-gerente');
-        if (filtroMesAuditoria) filtroMesAuditoria.value = mesActual;
-        if (filtroAnioAuditoria) filtroAnioAuditoria.value = anioActual;
+        configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, false);
+        if (filtroMesAuditoria) filtroMesAuditoria.value = 'todos';
+        if (filtroAnioAuditoria) filtroAnioAuditoria.value = 'todos';
     },
 
     bindEvents: () => {
@@ -39,10 +49,13 @@ window.GerenteModule = {
 
         const resetYcargar = () => {
             GerenteModule.paginaActual = 1;
+            filtroMesAuditoria.value = document.getElementById('gerente-mes').value;
+            filtroAnioAuditoria.value = document.getElementById('gerente-anio').value;
             GerenteModule.cargarDashboard();
         };
 
         const resetYfiltrar = () => {
+            configurarPeriodo(filtroAnioAuditoria, filtroMesAuditoria, false);
             GerenteModule.paginaActual = 1;
             GerenteModule.renderTablaAuditoria();
         };
@@ -82,7 +95,7 @@ window.GerenteModule = {
             btnExportCsv.onclick = () => {
                 const mes = document.getElementById('gerente-mes').value;
                 const anio = document.getElementById('gerente-anio').value;
-                window.Toast.info('Descargando libro de compromisos y auditoría en formato CSV...', 3000);
+                window.Toast.info('Descargando deudas del periodo en CSV...', 3000);
                 window.location.href = API.getExportCsvUrl(mes, anio);
             };
         }
@@ -106,12 +119,11 @@ window.GerenteModule = {
         try {
             // 1. Obtener KPIs
             const resKpis = await API.getKpis(mes, anio);
-            if (resKpis.ok) {
-                GerenteModule.renderKpis(resKpis);
-            }
+            if (!resKpis.ok) return window.Toast.error(resKpis.mensaje);
+            GerenteModule.renderKpis(resKpis);
 
             // 2. Obtener Obligaciones para la tabla de auditoría del periodo
-            const resOblig = await API.getObligaciones({ mes, anio });
+            const resOblig = await API.getObligaciones({vista:'periodo'});
             if (resOblig.ok) {
                 GerenteModule.obligaciones = resOblig.obligaciones || [];
                 GerenteModule.renderTablaAuditoria();
@@ -168,7 +180,7 @@ window.GerenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-gerente');
         const catVal = filtroCat ? filtroCat.value : 'todas';
         const selectEst = document.getElementById('filtro-estado-gerente');
-        const filtroEst = selectEst ? selectEst.value : 'pagado';
+        const filtroEst = selectEst ? selectEst.value : 'todos';
         const buscador = document.getElementById('buscador-gerente');
         const q = buscador ? buscador.value.trim().toLowerCase() : '';
 
@@ -177,45 +189,28 @@ window.GerenteModule = {
         const filtroAnioAud = document.getElementById('filtro-anio-gerente');
         const anioAudVal = filtroAnioAud ? filtroAnioAud.value : 'todos';
 
-        let filtradas = GerenteModule.obligaciones;
+        let filtradas = GerenteModule.obligaciones.filter(o => o.estado === (filtroEst === 'anulado' ? 'anulado' : 'pendiente'));
+        if (mesAudVal === 'todos' && anioAudVal === 'todos' && filtroEst !== 'anulado') {
+            filtradas = filtradas.filter(o => o.fecha_vencimiento.slice(0,7) <= horaLima().slice(0,7));
+        }
 
         if (filtroEst && filtroEst !== 'todos') {
-            filtradas = filtradas.filter(o => o.estado === filtroEst);
+            filtradas = filtradas.filter(o => o.estado === filtroEst || o.semaforo.codigo === filtroEst);
         }
 
         if (catVal && catVal !== 'todas') {
             filtradas = filtradas.filter(o => o.categoria.toLowerCase() === catVal.toLowerCase());
         }
 
-        if (mesAudVal && mesAudVal !== 'todos') {
-            const mNum = parseInt(mesAudVal, 10);
-            filtradas = filtradas.filter(o => {
-                const partsVenc = (o.fecha_vencimiento || '').split('-');
-                const matchVenc = parseInt(partsVenc[1], 10) === mNum;
-                if (o.estado === 'pagado' && o.fecha_pago) {
-                    const partsPago = (o.fecha_pago || '').split('-');
-                    return matchVenc || (parseInt(partsPago[1], 10) === mNum);
-                }
-                return matchVenc;
-            });
-        }
-
-        if (anioAudVal && anioAudVal !== 'todos') {
-            const aNum = parseInt(anioAudVal, 10);
-            filtradas = filtradas.filter(o => {
-                const partsVenc = (o.fecha_vencimiento || '').split('-');
-                const matchVenc = parseInt(partsVenc[0], 10) === aNum;
-                if (o.estado === 'pagado' && o.fecha_pago) {
-                    const partsPago = (o.fecha_pago || '').split('-');
-                    return matchVenc || (parseInt(partsPago[0], 10) === aNum);
-                }
-                return matchVenc;
-            });
-        }
+        const coincide = fecha => fecha && (mesAudVal === 'todos' || +fecha.slice(5,7) === +mesAudVal)
+            && (anioAudVal === 'todos' || +fecha.slice(0,4) === +anioAudVal);
+        filtradas = filtradas.filter(o => coincide(o.fecha_vencimiento));
 
         if (q) {
             filtradas = filtradas.filter(o =>
+                Documento.etiqueta(o).toLowerCase().includes(q) ||
                 (o.descripcion || '').toLowerCase().includes(q) ||
+                o.detalles.some(d => d.descripcion.toLowerCase().includes(q)) ||
                 (o.beneficiario || '').toLowerCase().includes(q) ||
                 (o.ruc_beneficiario || '').toLowerCase().includes(q) ||
                 (o.nro_operacion || '').toLowerCase().includes(q)
@@ -246,7 +241,7 @@ window.GerenteModule = {
                 <tr>
                     <td colspan="6" class="py-10 text-center text-slate-400">
                         <i data-lucide="folder-search" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
-                        <p class="text-xs">No se encontraron registros de auditoría en este periodo.</p>
+                        <p class="text-xs">No hay deudas para estos filtros.</p>
                     </td>
                 </tr>
             `;
@@ -274,11 +269,7 @@ window.GerenteModule = {
         itemsPagina.forEach(item => {
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-slate-50 transition-subtle border-b border-slate-100 cursor-pointer';
-            tr.onclick = () => {
-                if (window.AsistenteModule && window.AsistenteModule.abrirDetalle) {
-                    window.AsistenteModule.abrirDetalle(item.id);
-                }
-            };
+            tr.onclick = () => AsistenteModule.abrirDetalle(item);
 
             // Etiquetas sólidas de alto contraste con iconos simbólicos
             let semaforoHtml = '';
@@ -294,25 +285,14 @@ window.GerenteModule = {
                 semaforoHtml = `<span class="status-pill status-por-pagar text-[11px] px-2 py-0.5" title="${item.semaforo.detalle_tiempo || 'Por Vencer'}"><i data-lucide="clock" class="w-3 h-3"></i><span>Por Vencer</span></span>`;
             }
 
-            let compHtml = '<span class="text-slate-400 font-mono text-xs">—</span>';
-            if (item.estado === 'pagado') {
-                compHtml = `
-                    <button type="button" onclick="event.stopPropagation(); window.GerenteModule.abrirVisorComprobante(${item.id})"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-slate-700 transition-subtle text-xs font-medium" title="Auditar comprobante">
-                        <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600"></i>
-                        <span>Auditar</span>
-                    </button>
-                `;
-            } else if (item.estado === 'anulado') {
-                compHtml = '<span class="text-slate-400 font-mono text-xs">ANULADO</span>';
-            }
+            const compHtml = '<button type="button" class="text-blue-700 font-semibold text-xs">Ver ficha</button>';
 
             const fechaFormat = typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento;
 
             tr.innerHTML = `
                 <td class="w-24 whitespace-nowrap">${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 max-w-[150px] lg:max-w-[200px] truncate text-xs" title="${item.descripcion}">
-                    ${item.descripcion}
+                    ${item.descripcion} ${Documento.etiqueta(item)}
                 </td>
                 <td class="w-24 whitespace-nowrap"><span class="chip-category capitalize text-[11px] px-1.5 py-0.5">${item.categoria}</span></td>
                 <td class="w-20 font-mono-numbers text-xs text-slate-600 whitespace-nowrap" title="${item.fecha_vencimiento}">${fechaFormat}</td>
@@ -322,6 +302,10 @@ window.GerenteModule = {
                 <td class="w-20 text-center whitespace-nowrap">${compHtml}</td>
             `;
 
+            const proveedor = document.createElement('div');
+            proveedor.className = 'truncate text-xs text-slate-500';
+            proveedor.textContent = item.beneficiario;
+            tr.cells[1].append(proveedor);
             tbody.appendChild(tr);
         });
 
@@ -329,7 +313,7 @@ window.GerenteModule = {
     },
 
     abrirVisorComprobante: async (id) => {
-        let item = GerenteModule.obligaciones.find(o => o.id === id);
+        let item = GerenteModule.obligaciones.find(o => o.id === id && o.comprobante_url);
         if (!item && window.AsistenteModule) {
             item = window.AsistenteModule.obligaciones.find(o => o.id === id);
         }
@@ -347,7 +331,7 @@ window.GerenteModule = {
         const fechaText = document.getElementById('visor-fecha');
         const btnDescargar = document.getElementById('visor-descargar');
 
-        titulo.textContent = `Auditoría: ${item.descripcion}`;
+        titulo.textContent = `Auditoría: ${item.descripcion} ${Documento.etiqueta(item)}`;
         subtitulo.textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
         opText.textContent = item.nro_operacion || 'Sin registro';
         fechaText.textContent = item.fecha_pago ? (item.fecha_pago + (item.hora_pago ? ' ' + item.hora_pago : '')) : 'No registrada';
@@ -358,14 +342,14 @@ window.GerenteModule = {
         const montoText = document.getElementById('visor-monto');
         if (montoText) montoText.textContent = 'S/ ' + (item.monto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-        if (item.comprobante_tipo === 'pdf' || (item.comprobante_url && item.comprobante_url.endsWith('.pdf'))) {
+        if (item.comprobante_tipo === 'application/pdf' || item.comprobante_tipo === 'pdf' || (item.comprobante_url && item.comprobante_url.endsWith('.pdf'))) {
             contenido.innerHTML = `
                 <iframe src="${item.comprobante_url}" class="w-full h-[65vh] rounded-md border border-slate-200 bg-white shadow-xs"></iframe>
             `;
         } else {
             contenido.innerHTML = `
                 <img src="${item.comprobante_url}" alt="Comprobante de Pago"
-                    onerror="this.onerror=null; this.src='/uploads/sample_voucher_bcp.svg'; if (!document.getElementById('visor-fallback-notice')) { const p = document.createElement('p'); p.id = 'visor-fallback-notice'; p.className = 'text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200 mt-2 text-center w-full'; p.innerHTML = '<b>Aviso de Auditoría:</b> Archivo físico no alojado en este servidor (registrado en entorno local/pruebas previo). Mostrando comprobante certificado de respaldo.'; document.getElementById('visor-contenido').appendChild(p); }"
+                    onerror="this.parentElement.textContent='No se pudo cargar el comprobante original.'"
                     class="max-h-[70vh] max-w-full rounded-md border border-slate-200 mx-auto object-contain bg-white p-3 shadow-md">
             `;
         }

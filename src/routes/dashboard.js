@@ -1,6 +1,9 @@
+const Documento = require('../../public/js/documento');
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+
+router.use(require('../validacion').filtros);
 
 function formatDateISO(val) {
     if (!val) return '';
@@ -132,7 +135,7 @@ router.get('/export/csv', async (req, res) => {
     try {
         const { mes, anio } = req.query;
         const result = await db.query('SELECT * FROM obligaciones ORDER BY fecha_vencimiento ASC');
-        let list = result.rows || [];
+        let list = result.rows.filter(o => o.estado !== 'pagado');
 
         if (mes) {
             const m = parseInt(mes, 10);
@@ -145,13 +148,14 @@ router.get('/export/csv', async (req, res) => {
 
         // Generar formato CSV con BOM UTF-8 para apertura directa en Excel
         let csv = '\uFEFF';
-        csv += 'ID;Categoria;Tipo Comprobante;Beneficiario / Proveedor;RUC / Identificador;Concepto / Descripcion;Monto (PEN);Emision;Vencimiento;Estado;Fecha Pago;Nro Operacion\n';
+        csv += 'ID;Categoria;Tipo Comprobante;Serie y número;Beneficiario / Proveedor;RUC / Identificador;Concepto / Descripcion;Monto (PEN);Emision;Vencimiento;Estado;Fecha Pago;Nro Operacion\n';
 
         list.forEach(o => {
             const row = [
                 o.id,
                 o.categoria,
                 `"${(o.tipo_comprobante || 'Factura').replace(/"/g, '""')}"`,
+                Documento.etiqueta(o),
                 `"${(o.beneficiario || '').replace(/"/g, '""')}"`,
                 `"${o.ruc_beneficiario || 'S/N'}"`,
                 `"${(o.descripcion || '').replace(/"/g, '""')}"`,

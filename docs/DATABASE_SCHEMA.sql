@@ -2,6 +2,10 @@
 -- CashFlow Guard - Esquema de Base de Datos (Neon PostgreSQL)
 -- =======================================================
 
+DO $schema$
+BEGIN
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- 1. Tabla de Usuarios y Roles
 CREATE TABLE IF NOT EXISTS usuarios (
     id SERIAL PRIMARY KEY,
@@ -11,6 +15,13 @@ CREATE TABLE IF NOT EXISTS usuarios (
     rol VARCHAR(20) NOT NULL CHECK (rol IN ('gerente', 'asistente')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+           AND table_name = 'usuarios' AND column_name = 'password') THEN
+    ALTER TABLE usuarios RENAME COLUMN password TO password_hash;
+END IF;
+UPDATE usuarios SET password_hash = crypt(password_hash, gen_salt('bf', 10))
+WHERE password_hash !~ '^[$]2[aby][$]';
 
 -- 2. Tabla de Obligaciones / Gastos
 CREATE TABLE IF NOT EXISTS obligaciones (
@@ -22,7 +33,7 @@ CREATE TABLE IF NOT EXISTS obligaciones (
     fecha_emision DATE NOT NULL,
     fecha_vencimiento DATE NOT NULL,
     cuota_info VARCHAR(50) DEFAULT NULL, -- Para préstamos (ej. "Cuota 3 de 12")
-    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'pagado')),
+    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
     fecha_pago DATE DEFAULT NULL,
     nro_operacion VARCHAR(80) DEFAULT NULL,
     comprobante_url TEXT DEFAULT NULL,
@@ -32,7 +43,58 @@ CREATE TABLE IF NOT EXISTS obligaciones (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Actualizar también instalaciones creadas con el esquema anterior.
+ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS detalles JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(detalles) = 'array'),
+    ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS tipo_comprobante VARCHAR(50) DEFAULT 'Factura Electrónica',
+    ADD COLUMN IF NOT EXISTS ruc_beneficiario VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS metodo_pago VARCHAR(50) DEFAULT 'Transferencia Bancaria',
+    ADD COLUMN IF NOT EXISTS motivo_anulacion TEXT,
+    ADD COLUMN IF NOT EXISTS hora_pago VARCHAR(10),
+    ADD COLUMN IF NOT EXISTS creado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
+
+IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
+               AND conname = 'obligaciones_estado_con_anulacion') THEN
+    ALTER TABLE obligaciones DROP CONSTRAINT IF EXISTS obligaciones_estado_check,
+        ADD CONSTRAINT obligaciones_estado_con_anulacion CHECK (estado IN ('pendiente','pagado','anulado'));
+END IF;
+
 -- Índices para optimizar consultas de dashboard y filtros
 CREATE INDEX IF NOT EXISTS idx_obligaciones_fecha_venc ON obligaciones(fecha_vencimiento);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_estado ON obligaciones(estado);
 CREATE INDEX IF NOT EXISTS idx_obligaciones_categoria ON obligaciones(categoria);
+-- Cada pago y su archivo se registran en una sola sentencia.
+CREATE TABLE IF NOT EXISTS comprobantes (
+    obligacion_id INTEGER PRIMARY KEY REFERENCES obligaciones(id),
+    huella CHAR(64) UNIQUE NOT NULL,
+    contenido BYTEA NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pago_operacion_unica
+    ON obligaciones (ltrim(nro_operacion, '0')) WHERE estado = 'pagado';
+-- Las filas antiguas conservan ambos campos en NULL hasta su identificación.
+ALTER TABLE obligaciones
+    ADD COLUMN IF NOT EXISTS serie VARCHAR(4),
+    ADD COLUMN IF NOT EXISTS numero VARCHAR(8);
+IF NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'obligaciones'::regclass
+               AND conname = 'identidad_comprobante_valida') THEN
+    ALTER TABLE obligaciones ADD CONSTRAINT identidad_comprobante_valida CHECK (
+        (serie IS NULL AND numero IS NULL) OR
+        (serie IS NOT NULL AND numero IS NOT NULL AND ruc_beneficiario IS NOT NULL
+         AND tipo_comprobante IS NOT NULL AND ruc_beneficiario ~ '^(10|15|17|20)[0-9]{9}$'
+         AND serie ~ '^[A-Z0-9]{4}$' AND numero ~ '^[0-9]{8}$' AND numero <> '00000000')
+    );
+END IF;
+CREATE UNIQUE INDEX IF NOT EXISTS documento_unico
+    ON obligaciones (ruc_beneficiario, tipo_comprobante, serie, numero)
+    WHERE estado <> 'anulado' AND serie IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS compromiso_sin_numero_unico
+    ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento)
+    WHERE estado <> 'anulado' AND serie IS NULL;
+DROP INDEX IF EXISTS compromiso_unico;
+CREATE TABLE IF NOT EXISTS preferencias (
+    clave TEXT PRIMARY KEY,
+    valor JSONB NOT NULL
+);
+END;
+$schema$;

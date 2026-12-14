@@ -1,5 +1,6 @@
 const express = require('express');
-const cors = require('cors');
+const session = require('express-session');
+process.env.TZ = 'America/Lima';
 const morgan = require('morgan');
 const path = require('path');
 const db = require('./db');
@@ -9,24 +10,46 @@ const obligacionesRoutes = require('./routes/obligaciones');
 const dashboardRoutes = require('./routes/dashboard');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
+
+app.set('trust proxy', 1);
 
 // Middlewares
-app.use(cors());
+app.use(session({
+    name:process.env.PAGOS_DEMO === 'true' ? 'cashflow.demo' : 'connect.sid',
+    secret: process.env.SESSION_SECRET || require('node:crypto').randomBytes(32).toString('hex'),
+    resave:false, saveUninitialized:false,
+    cookie:{httpOnly:true, sameSite:'lax', maxAge:8*3600000, secure:'auto'}
+}));
 app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Servir archivos estáticos del frontend
+app.get('/vendor/lucide.js', (req, res) => res.sendFile(path.join(__dirname, '../node_modules/lucide/dist/umd/lucide.min.js')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
+function autenticado(req,res,next) {
+    if (!req.session.usuario) return res.status(401).json({ok:false, mensaje:'Inicia sesión nuevamente.'});
+    res.set('Cache-Control','no-store');
+    next();
+}
+
+function permitir(rol) {
+    return (req,res,next) => req.session.usuario.rol === rol ? next() :
+        res.status(403).json({ok:false, mensaje:'Acción no permitida para este rol.'});
+}
+
 // Servir la carpeta de comprobantes subidos
-app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
+app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uploads')));
 
 // Montar Rutas de API
 app.use('/api/auth', authRoutes);
-app.use('/api/obligaciones', obligacionesRoutes);
-app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/deudas', autenticado, require('./routes/deudas'));
+app.use('/api/mp', autenticado, require('./routes/mercadopago'));
+app.use('/api/obligaciones', autenticado, (req,res,next) =>
+    req.method === 'GET' ? next() : permitir('asistente')(req,res,next), obligacionesRoutes);
+app.use('/api/dashboard', autenticado, permitir('gerente'), dashboardRoutes);
 
 // Endpoint de salud del sistema
 app.get('/api/status', (req, res) => {
@@ -34,7 +57,7 @@ app.get('/api/status', (req, res) => {
         ok: true,
         nombre: 'Castillo Robles API',
         estado: 'operativo',
-        motor_db: db.isPostgres() ? 'Neon PostgreSQL (Cloud)' : 'Motor Local Persistente (Fallback)',
+        motor_db: db.isPostgres() ? 'PostgreSQL' : 'Motor Local Persistente (Fallback)',
         timestamp: new Date().toISOString()
     });
 });
@@ -54,19 +77,20 @@ async function startServer() {
     try {
         console.log('Inicializando Sistema Castillo Robles...');
         await db.initDatabase();
+        require('./avisos').iniciar();
 
         app.listen(PORT, () => {
             console.log(`=======================================================`);
             console.log(`Castillo Robles escuchando en: http://localhost:${PORT}`);
-            console.log(`Perfil Gerente:   usuario: gerente   | clave: gerente123`);
-            console.log(`Perfil Asistente: usuario: asistente | clave: asistente123`);
-            console.log(`Base de Datos:    ${db.isPostgres() ? 'Neon PostgreSQL' : 'Local Fallback'}`);
+            console.log(`Base de Datos:    ${db.isPostgres() ? 'PostgreSQL' : 'Local Fallback'}`);
             console.log(`=======================================================`);
         });
     } catch (error) {
-        console.error('Error fatal al iniciar el servidor:', error);
+        console.error('Error al iniciar el servidor', error.code || error.name);
         process.exit(1);
     }
 }
 
-startServer();
+if (require.main === module) startServer();
+module.exports = app;
+module.exports.startServer = startServer;
