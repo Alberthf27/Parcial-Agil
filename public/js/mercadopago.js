@@ -93,8 +93,14 @@ window.PagoMP = (() => {
 
     function proveedor(item) {
         const box = el('proveedor-box');
+        const tabs = el('modal-tabs');
+        const manual = document.getElementById('pago-manual-fields');
         if (!box) return;
+
         box.classList.add('hidden');
+        if (tabs) tabs.classList.add('hidden');
+        if (manual) manual.classList.remove('hidden');
+
         if (!item || item.categoria !== 'proveedores' || item.estado !== 'pendiente') return;
         if (!configActual.habilitado || !configActual.medios.length) return;
 
@@ -115,7 +121,33 @@ window.PagoMP = (() => {
         if (btnAbrir) {
             btnAbrir.onclick = () => abrirPagoDirecto(item);
         }
-        box.classList.remove('hidden');
+
+        const tabDirecto = el('modal-tab-directo');
+        const tabVoucher = el('modal-tab-voucher');
+        const seleccionar = (modo) => {
+            const esDirecto = modo === 'directo';
+            box.classList.toggle('hidden', !esDirecto);
+            if (manual) manual.classList.toggle('hidden', esDirecto);
+            if (tabDirecto) {
+                tabDirecto.className = esDirecto
+                    ? 'rounded py-1.5 px-2 bg-blue-600 text-white transition-subtle'
+                    : 'rounded py-1.5 px-2 text-slate-600 hover:text-slate-900 transition-subtle';
+            }
+            if (tabVoucher) {
+                tabVoucher.className = !esDirecto
+                    ? 'rounded py-1.5 px-2 bg-slate-900 text-white transition-subtle'
+                    : 'rounded py-1.5 px-2 text-slate-600 hover:text-slate-900 transition-subtle';
+            }
+        };
+
+        if (tabs && tabDirecto && tabVoucher) {
+            tabs.classList.remove('hidden');
+            tabDirecto.onclick = () => seleccionar('directo');
+            tabVoucher.onclick = () => seleccionar('voucher');
+            seleccionar('directo');
+        } else {
+            box.classList.remove('hidden');
+        }
     }
 
     async function desmontarBrick() {

@@ -252,9 +252,15 @@ async function main() {
         // ============================================================
         await paso('7. Anti-Fraude', 'Pago con voucher + bloqueo de imagen renombrada y N° operación repetido', async () => {
             // Pagar la primera obligación pendiente con voucher1Path y op 884422
+            const abrirVoucherManual = async () => {
+                if (await page.isVisible('#mp-modal-tab-voucher')) {
+                    await page.click('#mp-modal-tab-voucher');
+                }
+            };
             const btnPagar1 = page.locator('#tabla-obligaciones-asistente button:has-text("Pagar")').first();
             await btnPagar1.click();
             await page.waitForSelector('#modal-pagar-obligacion:not(.hidden)');
+            await abrirVoucherManual();
             await page.fill('#pagar-nro-operacion', '884422');
             await page.setInputFiles('#pagar-archivo', voucher1Path);
             await page.check('#pagar-declaracion-responsabilidad');
@@ -265,6 +271,7 @@ async function main() {
             // Intentar pagar segunda obligación con LA MISMA IMAGEN RENOMBRADA y otro N° op
             await page.locator('#tabla-obligaciones-asistente button:has-text("Pagar")').first().click();
             await page.waitForSelector('#modal-pagar-obligacion:not(.hidden)');
+            await abrirVoucherManual();
             await page.fill('#pagar-nro-operacion', '884423');
             await page.setInputFiles('#pagar-archivo', voucher1CopiaPath);
             await page.check('#pagar-declaracion-responsabilidad');

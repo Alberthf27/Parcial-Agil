@@ -88,6 +88,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 
 
+    // 2.5 Drawer móvil para Sidebar
+    const sidebar = document.getElementById('app-sidebar');
+    const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+    const btnMenuMobile = document.getElementById('btn-menu-mobile');
+    const btnCloseSidebar = document.getElementById('btn-close-sidebar');
+    const cerrarSidebar = () => {
+        if (sidebar) sidebar.classList.add('-translate-x-full');
+        if (sidebarBackdrop) sidebarBackdrop.classList.add('hidden');
+    };
+    const abrirSidebar = () => {
+        if (sidebar) sidebar.classList.remove('-translate-x-full');
+        if (sidebarBackdrop) sidebarBackdrop.classList.remove('hidden');
+    };
+    if (btnMenuMobile) btnMenuMobile.addEventListener('click', abrirSidebar);
+    if (btnCloseSidebar) btnCloseSidebar.addEventListener('click', cerrarSidebar);
+    if (sidebarBackdrop) sidebarBackdrop.addEventListener('click', cerrarSidebar);
+    if (sidebar) {
+        sidebar.querySelectorAll('button').forEach(b => {
+            if (b.id !== 'btn-close-sidebar') b.addEventListener('click', cerrarSidebar);
+        });
+    }
+
     // 5. Renderizar iconos Lucide
     if (window.lucide) {
         window.lucide.createIcons();

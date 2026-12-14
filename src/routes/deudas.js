@@ -27,17 +27,19 @@ router.post('/probar-aviso',ruta(async(req,res)=>{
     res.json({ok:true,cantidad});
 }));
 
-router.get('/correo',admin,(req,res)=>res.json({disponible:reportes.correoListo()}));
+router.get('/correo',admin,ruta(async(req,res)=>{
+    res.json({disponible:reportes.smtpListo(), destinatario:await reportes.correoGuardado()});
+}));
 router.get('/anual',admin,ruta(async(req,res)=>{
-    res.json({meses:reportes.anual(await reportes.deudas()),correo:reportes.correoListo()});
+    res.json({meses:reportes.anual(await reportes.deudas()),correo:reportes.smtpListo()});
 }));
 router.get('/mensual',admin,ruta(async(req,res)=>{
     const pdf = await reportes.mensual(req.query.mes);
     res.type('application/pdf').set('Content-Disposition','inline; filename="deudas-'+req.query.mes+'.pdf"').send(pdf);
 }));
 router.post('/enviar',admin,ruta(async(req,res)=>{
-    await reportes.enviar(req.body.mes);
-    res.json({ok:true});
+    const destinatario = await reportes.enviar(req.body.mes, req.body.destino);
+    res.json({ok:true, destinatario});
 }));
 
 // La simulación nunca usa la base configurada en .env ni una cuenta financiera.
