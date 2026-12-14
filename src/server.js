@@ -35,8 +35,8 @@ function autenticado(req,res,next) {
     next();
 }
 
-function permitir(rol) {
-    return (req,res,next) => req.session.usuario.rol === rol ? next() :
+function permitir(...roles) {
+    return (req,res,next) => roles.includes(req.session.usuario.rol) ? next() :
         res.status(403).json({ok:false, mensaje:'Acción no permitida para este rol.'});
 }
 
@@ -47,8 +47,9 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 app.use('/api/auth', authRoutes);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));
 app.use('/api/mp', autenticado, require('./routes/mercadopago'));
+app.use('/api/admin', autenticado, permitir('gerente'), require('./routes/admin'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>
-    req.method === 'GET' ? next() : permitir('asistente')(req,res,next), obligacionesRoutes);
+    req.method === 'GET' ? next() : permitir('asistente', 'gerente')(req,res,next), obligacionesRoutes);
 app.use('/api/dashboard', autenticado, permitir('gerente'), dashboardRoutes);
 
 // Endpoint de salud del sistema

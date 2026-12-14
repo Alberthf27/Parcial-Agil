@@ -25,44 +25,69 @@ window.PagoMP = (() => {
     }
 
     async function iniciar(user) {
-        const btnConfig = el('configurar');
-        if (btnConfig) btnConfig.classList.add('hidden');
         try {
             configActual = await api('config');
-            if (user?.rol === 'gerente' && btnConfig) {
-                btnConfig.classList.remove('hidden');
-                btnConfig.onclick = abrirAjustes;
-            }
         } catch {
             // Silencioso si no hay sesión o red
         }
     }
 
-    async function abrirAjustes() {
+    async function cargarAjustes() {
         try {
             configActual = await api('config');
             const estadoCreds = el('creds-estado');
             if (estadoCreds) {
+                const origenTxt = configActual.origen === 'web' ? 'Guardadas en web' : 'Variables del servidor';
                 estadoCreds.textContent = configActual.habilitado
                     ? (configActual.sandbox
-                        ? 'Credenciales de PRUEBA activas en el servidor (sin cobros reales).'
-                        : 'Credenciales de PRODUCCIÓN activas en el servidor (cobros reales).')
-                    : 'Faltan MP_PUBLIC_KEY y MP_ACCESS_TOKEN en las variables de entorno del servidor.';
+                        ? `PRUEBA activa (${origenTxt}) · Sin cobros reales`
+                        : `PRODUCCIÓN activa (${origenTxt}) · Cobros reales`)
+                    : 'Sin credenciales de Mercado Pago configuradas.';
                 estadoCreds.className = configActual.habilitado
-                    ? 'text-xs p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-900'
-                    : 'text-xs p-2 rounded bg-amber-50 border border-amber-200 text-amber-900';
+                    ? 'text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800'
+                    : 'text-xs font-semibold px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800';
             }
 
             const form = el('form-ajustes');
+            if (!form) return;
             const chkYape = form.querySelector('input[value="yape"]');
             const chkTarjeta = form.querySelector('input[value="tarjeta"]');
             chkYape.checked = configActual.medios.includes('yape');
             chkTarjeta.checked = configActual.medios.includes('tarjeta');
             el('admin-nota').value = configActual.notaAdmin || '';
             el('admin-correo').value = configActual.correoPagador || '';
-            el('ajustes-aviso').textContent = '';
 
-            el('ajustes').showModal();
+            const pkInput = el('admin-public-key');
+            const atInput = el('admin-access-token');
+            if (pkInput) pkInput.value = configActual.publicKey || '';
+            if (atInput) {
+                atInput.value = '';
+                atInput.placeholder = configActual.accessTokenMask
+                    ? `${configActual.accessTokenMask} (dejar vacío para mantener)`
+                    : 'APP_USR-... o TEST-...';
+            }
+            const btnReset = el('btn-reset-creds');
+            if (btnReset) {
+                btnReset.classList.toggle('hidden', configActual.origen !== 'web');
+                btnReset.onclick = async () => {
+                    if (!confirm('¿Limpiar las claves web y volver a las variables del servidor?')) return;
+                    try {
+                        const saved = await api('config', {
+                            medios: configActual.medios,
+                            notaAdmin: configActual.notaAdmin,
+                            correoPagador: configActual.correoPagador,
+                            limpiarCredenciales: true
+                        }, 'PUT');
+                        configActual = { ...configActual, ...saved };
+                        mpSdk = null;
+                        Toast.success('Claves web limpiadas.');
+                        await cargarAjustes();
+                    } catch (err) {
+                        Toast.error(err.message);
+                    }
+                };
+            }
+            el('ajustes-aviso').textContent = '';
 
             form.onsubmit = async (e) => {
                 e.preventDefault();
@@ -71,15 +96,23 @@ window.PagoMP = (() => {
                 if (chkTarjeta.checked) medios.push('tarjeta');
                 const btn = form.querySelector('button[type="submit"]');
                 btn.disabled = true;
+                el('ajustes-aviso').textContent = '';
                 try {
-                    const saved = await api('config', {
+                    const payload = {
                         medios,
                         notaAdmin: el('admin-nota').value.trim(),
                         correoPagador: el('admin-correo').value.trim()
-                    }, 'PUT');
+                    };
+                    const pk = pkInput ? pkInput.value.trim() : '';
+                    const at = atInput ? atInput.value.trim() : '';
+                    if (pk && pk !== (configActual.publicKey || '')) payload.publicKey = pk;
+                    if (at) payload.accessToken = at;
+
+                    const saved = await api('config', payload, 'PUT');
                     configActual = { ...configActual, ...saved };
-                    el('ajustes').close();
-                    Toast.success('Configuración de billetera y tarjeta guardada.');
+                    mpSdk = null;
+                    Toast.success('Configuración de Mercado Pago guardada.');
+                    await cargarAjustes();
                 } catch (err) {
                     el('ajustes-aviso').textContent = err.message;
                 } finally {
@@ -327,5 +360,5 @@ window.PagoMP = (() => {
         cardBrickController = await bricksBuilder.create('cardPayment', 'mp-card-brick-container', settings);
     }
 
-    return { iniciar, proveedor, abrirAjustes };
+    return { iniciar, proveedor, cargarAjustes };
 })();

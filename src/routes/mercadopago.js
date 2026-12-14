@@ -2,10 +2,12 @@ const crypto = require('node:crypto');
 const router = require('express').Router();
 const db = require('../db');
 const mp = require('../mercadopago');
+const auditoria = require('../auditoria');
 const { exigir, ahoraPeru } = require('../validacion');
 const { generarPDF } = require('../reportes');
 
 const CLAVE_CONFIG = 'mp:medios_admin';
+const CLAVE_CREDS = 'mp:credenciales';
 const MEDIOS_VALIDOS = ['yape', 'tarjeta'];
 const ocupadas = new Set();
 
@@ -17,6 +19,11 @@ async function exclusivo(id, fn) {
     } finally {
         ocupadas.delete(id);
     }
+}
+
+async function leerCredsActivas() {
+    const prefs = await db.preferencias(CLAVE_CREDS);
+    return mp.credencialesEfectivas(prefs[CLAVE_CREDS]);
 }
 
 async function leerConfigAdmin() {
@@ -34,12 +41,15 @@ async function leerConfigAdmin() {
 
 router.get('/config', async (req, res, next) => {
     try {
-        const creds = mp.credenciales();
+        const creds = await leerCredsActivas();
         const config = await leerConfigAdmin();
+        const esGerente = req.session.usuario?.rol === 'gerente';
         res.json({
             habilitado: Boolean(creds),
             sandbox: mp.esSandbox(creds),
+            origen: creds ? creds.origen : null,
             publicKey: creds ? creds.publicKey : null,
+            accessTokenMask: esGerente && creds ? mp.enmascarar(creds.accessToken) : null,
             medios: config.medios,
             notaAdmin: config.notaAdmin,
             correoPagador: config.correoPagador
@@ -52,7 +62,7 @@ router.get('/config', async (req, res, next) => {
 router.put('/config', async (req, res, next) => {
     try {
         exigir(req.session.usuario?.rol === 'gerente', 'Solo el administrador/gerente puede configurar los medios de pago.', 403);
-        const { medios, notaAdmin, correoPagador } = req.body || {};
+        const { medios, notaAdmin, correoPagador, publicKey, accessToken, limpiarCredenciales } = req.body || {};
         exigir(Array.isArray(medios) && medios.every(m => MEDIOS_VALIDOS.includes(m)), 'Medios de pago inválidos.');
         const correo = typeof correoPagador === 'string' ? correoPagador.trim().slice(0, 120) : '';
         if (correo) exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo), 'El correo del pagador configurado no es válido.');
@@ -63,7 +73,37 @@ router.put('/config', async (req, res, next) => {
             correoPagador: correo
         };
         await db.guardar(CLAVE_CONFIG, limpio);
-        res.json({ ok: true, ...limpio });
+
+        let cambioCreds = '';
+        if (limpiarCredenciales === true) {
+            await db.guardar(CLAVE_CREDS, null);
+            cambioCreds = ' · credenciales web limpiadas (vuelve a variables del servidor)';
+        } else if ((typeof publicKey === 'string' && publicKey.trim()) || (typeof accessToken === 'string' && accessToken.trim())) {
+            const actual = await leerCredsActivas();
+            const nuevaPk = String(publicKey || '').trim() || actual?.publicKey || '';
+            const nuevaAt = String(accessToken || '').trim() || actual?.accessToken || '';
+            const validas = mp.validarCredenciales(nuevaPk, nuevaAt);
+            exigir(validas, 'Las credenciales de Mercado Pago deben iniciar con APP_USR- o TEST- y ser válidas.');
+            await db.guardar(CLAVE_CREDS, validas);
+            cambioCreds = ` · credenciales MP actualizadas (${mp.esSandbox(validas) ? 'Prueba' : 'Producción'})`;
+        }
+
+        const creds = await leerCredsActivas();
+        await auditoria.registrar(
+            req,
+            'config.mercadopago',
+            `Medios: ${limpio.medios.join(', ') || 'ninguno'}${limpio.notaAdmin ? ` · ${limpio.notaAdmin}` : ''}${cambioCreds}`
+        );
+
+        res.json({
+            ok: true,
+            habilitado: Boolean(creds),
+            sandbox: mp.esSandbox(creds),
+            origen: creds ? creds.origen : null,
+            publicKey: creds ? creds.publicKey : null,
+            accessTokenMask: creds ? mp.enmascarar(creds.accessToken) : null,
+            ...limpio
+        });
     } catch (e) {
         next(e);
     }
@@ -71,9 +111,9 @@ router.put('/config', async (req, res, next) => {
 
 router.post('/pagar', async (req, res, next) => {
     try {
-        exigir(req.session.usuario?.rol === 'asistente', 'Solo el perfil operativo puede ejecutar pagos a proveedores.', 403);
-        const creds = mp.credenciales();
-        exigir(creds, 'Mercado Pago no está configurado en el servidor (faltan MP_PUBLIC_KEY y MP_ACCESS_TOKEN).', 503);
+        exigir(['asistente', 'gerente'].includes(req.session.usuario?.rol), 'No tienes permisos para ejecutar pagos a proveedores.', 403);
+        const creds = await leerCredsActivas();
+        exigir(creds, 'Mercado Pago no está configurado (ingresa tus claves en Configuración o en Render).', 503);
 
         const id = Number(req.body?.id);
         exigir(Number.isSafeInteger(id) && id > 0, 'Identificador de deuda inválido.');
@@ -144,6 +184,11 @@ router.post('/pagar', async (req, res, next) => {
             }, item.revision);
 
             exigir(row, 'La deuda cambió mientras se procesaba el pago.', 409);
+            await auditoria.registrar(
+                req,
+                'pago.mercadopago',
+                `${etiquetaMedio} · ${item.beneficiario} · S/ ${monto.toFixed(2)} · Op. ${codigo}`
+            );
             return { ok: true, obligacion: row, orderId: pago.orderId, paymentId: pago.paymentId, mensaje: 'Pago procesado y certificado automáticamente.' };
         });
 

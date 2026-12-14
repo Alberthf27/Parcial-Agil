@@ -96,5 +96,15 @@ CREATE TABLE IF NOT EXISTS preferencias (
     clave TEXT PRIMARY KEY,
     valor JSONB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS auditoria (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    usuario_nombre VARCHAR(120) NOT NULL DEFAULT 'Sistema',
+    rol VARCHAR(20) NOT NULL DEFAULT 'sistema',
+    accion VARCHAR(80) NOT NULL,
+    detalle TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_auditoria_fecha ON auditoria(created_at DESC);
 END;
 $schema$;

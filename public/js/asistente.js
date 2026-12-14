@@ -78,7 +78,7 @@ window.AsistenteModule = {
         selAnio.value = hoy.slice(0, 4);
         document.getElementById('filtro-estado-asistente').value = 'todos';
 
-        document.getElementById('btn-open-modal-crear').classList.toggle('hidden', AUTH.isGerente());
+        document.getElementById('btn-open-modal-crear').classList.remove('hidden');
         AsistenteModule.bindEvents();
         await AsistenteModule.cargarObligaciones();
     },
@@ -814,7 +814,6 @@ window.AsistenteModule = {
                 `;
             }
 
-            if (AUTH.isGerente() && item.estado === 'pendiente') actionHtml = 'Solo lectura';
             tr.innerHTML = `
                 <td class="whitespace-nowrap">${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 text-[13px] leading-snug" title="${item.descripcion}">
