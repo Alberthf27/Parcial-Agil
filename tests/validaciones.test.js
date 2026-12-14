@@ -301,3 +301,41 @@ test('Un comprobante admite varios conceptos y mantiene una sola deuda con total
     const pdf = await api('deudas/mensual?mes='+hoy.slice(0,7),null,gerente);
     assert.equal(pdf.status,200);
 });
+
+test('Filtro por emisión, préstamo con interés compuesto y persistencia VAPID en BD', async () => {
+    const prestamoComp = await api('obligaciones', {
+        categoria: 'prestamo',
+        tipo_comprobante: 'Liquidación de Crédito',
+        descripcion: 'Capital de trabajo compuesto',
+        beneficiario: 'Banco Demo SAC',
+        ruc_beneficiario: '20555111222',
+        monto: '1000.00',
+        fecha_emision: hoy,
+        fecha_vencimiento: hoy,
+        generar_cuotas: true,
+        num_cuotas: 3,
+        tasa_interes: 5,
+        tipo_interes: 'compuesto'
+    });
+    assert.equal(prestamoComp.status, 201);
+    const { obligaciones: cuotas } = await prestamoComp.json();
+    assert.equal(cuotas.length, 3);
+    const sumaCents = cuotas.reduce((acc, c) => acc + Math.round(c.monto * 100), 0);
+    // Cuota francesa: 1000 * (0.05 * 1.05^3) / (1.05^3 - 1) * 3 = 1101.6257 -> 110163 céntimos
+    assert.equal(sumaCents, 110163);
+    assert.match(cuotas[0].descripcion, /TEM 5% comp\./);
+
+    // Filtro por fecha de emisión del mes actual debe incluir las cuotas recién emitidas
+    const mesActual = Number(hoy.slice(5, 7));
+    const anioActual = Number(hoy.slice(0, 4));
+    const resEmision = await api(`obligaciones?vista=emision&mes=${mesActual}&anio=${anioActual}&q=compuesto`);
+    assert.equal(resEmision.status, 200);
+    const dataEmision = await resEmision.json();
+    assert.equal(dataEmision.total, 3);
+
+    // Claves VAPID persistidas en BD (no disco efímero)
+    const vapidPrefs = await db.preferencias('vapid:keys');
+    assert.ok(vapidPrefs['vapid:keys']?.publicKey);
+    assert.ok(vapidPrefs['vapid:keys']?.privateKey);
+});
+

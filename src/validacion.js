@@ -30,7 +30,7 @@ function ahoraPeru() {
 function filtros(req, res, next) {
     const { mes, anio, categoria, estado, q } = req.query;
     if (Object.values(req.query).some(v => typeof v !== 'string') ||
-        (req.query.vista !== undefined && !['actual','periodo'].includes(req.query.vista)) ||
+        (req.query.vista !== undefined && !['actual','periodo','emision'].includes(req.query.vista)) ||
         (mes !== undefined && !/^(0?[1-9]|1[0-2])$/.test(mes)) ||
         (anio !== undefined && !/^20(2\d|3[0-5])$/.test(anio)) ||
         (categoria !== undefined && ![...categorias, 'todas'].includes(categoria)) ||
@@ -91,6 +91,8 @@ function obligaciones(body, anterior) {
 
     const auto = body.generar_cuotas ?? false;
     const tasa = body.tasa_interes ?? 0;
+    const tipoInteres = body.tipo_interes ?? 'simple';
+    exigir(['simple', 'compuesto'].includes(tipoInteres), 'Tipo de interés inválido (usa simple o compuesto).');
     exigir(typeof auto === 'boolean' && decimal(tasa) && Number(tasa) <= 100 &&
         ((!auto && !Number(tasa)) || (categoria === 'prestamo' && !anterior)), 'Interés o modalidad inválida.');
     const n = auto ? body.num_cuotas : 1;
@@ -102,14 +104,27 @@ function obligaciones(body, anterior) {
         exigir(categoria === 'prestamo' && m && +m[1] > 0 && +m[1] <= +m[2], 'Cuota inválida. Ejemplo válido: Cuota 2 de 12.');
     }
     const capital = Math.round(Number(monto) * 100);
-    const total = capital + Math.round(capital * Number(tasa) / 100);
+    let total;
+    if (tipoInteres === 'compuesto' && Number(tasa) > 0) {
+        const i = Number(tasa) / 100;
+        if (n > 1) {
+            const factor = Math.pow(1 + i, n);
+            const cuotaExacta = capital * (i * factor) / (factor - 1);
+            total = Math.round(cuotaExacta * n);
+        } else {
+            total = Math.round(capital * (1 + i));
+        }
+    } else {
+        total = capital + Math.round(capital * Number(tasa) / 100);
+    }
     exigir(total >= n && total <= 999999999999, 'El total excede el límite o no alcanza para todas las cuotas.');
     const [y, mes, dia] = emision.split('-').map(Number);
     return Array.from({length:n}, (_, i) => {
         const limite = new Date(Date.UTC(y, mes+i+1, 0)).getUTCDate();
         const fechaCuota = auto ? new Date(Date.UTC(y, mes+i, Math.min(dia, limite))).toISOString().slice(0,10) : vence;
         const etiqueta = auto ? 'Cuota ' + (i+1) + ' de ' + n : cuota;
-        const extra = [auto && etiqueta, Number(tasa) && 'Int. ' + tasa + '%'].filter(Boolean).join(' ');
+        const sufijoInteres = Number(tasa) ? (tipoInteres === 'compuesto' ? 'TEM ' + tasa + '% comp.' : 'Int. ' + tasa + '%') : '';
+        const extra = [auto && etiqueta, sufijoInteres].filter(Boolean).join(' ');
         const concepto = descripcion + (extra ? ' (' + extra + ')' : '');
         exigir(fecha(fechaCuota) && concepto.length <= 255, 'La cuota supera 2035 o el concepto es demasiado largo.');
         const centimos = Math.floor(total / n) + (i < total % n ? 1 : 0);

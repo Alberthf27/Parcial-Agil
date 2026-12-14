@@ -143,6 +143,8 @@ window.AsistenteModule = {
             AsistenteModule.cargarObligaciones();
         };
 
+        const filtroModo = document.getElementById('filtro-modo-asistente');
+        if (filtroModo) filtroModo.onchange = resetYcargar;
         filtroMes.onchange = () => {
             if (filtroMes.value !== 'todos' && filtroAnio.value === 'todos') {
                 filtroAnio.value = horaLima().slice(0, 4);
@@ -232,19 +234,36 @@ window.AsistenteModule = {
             if (avisoCrear) avisoCrear.classList.add('hidden');
         };
 
+        const selectTipoInteres = document.getElementById('crear-tipo-interes');
         const actualizarSimuladorPrestamo = () => {
             if (selectCatCrear.value !== 'prestamo') return;
 
             const monto = parseFloat(inputMonto.value) || 0;
             const tasa = parseFloat(inputInteres.value) || 0;
             const cuotas = parseInt(inputNumCuotas.value, 10) || 1;
+            const tipoInteres = selectTipoInteres ? selectTipoInteres.value : 'simple';
 
-            const interesCalculado = Math.round(Math.round(monto * 100) * tasa / 100) / 100;
-            const totalDeuda = +(monto + interesCalculado).toFixed(2);
+            const capitalCents = Math.round(monto * 100);
+            let totalCents;
+            if (tipoInteres === 'compuesto' && tasa > 0) {
+                const i = tasa / 100;
+                if (cuotas > 1) {
+                    const factor = Math.pow(1 + i, cuotas);
+                    const cuotaExacta = capitalCents * (i * factor) / (factor - 1);
+                    totalCents = Math.round(cuotaExacta * cuotas);
+                } else {
+                    totalCents = Math.round(capitalCents * (1 + i));
+                }
+            } else {
+                totalCents = capitalCents + Math.round(capitalCents * tasa / 100);
+            }
+
+            const totalDeuda = totalCents / 100;
+            const interesCalculado = Math.max(0, (totalCents - capitalCents) / 100);
             const cuotaMes = cuotas > 0 ? +(totalDeuda / cuotas).toFixed(2) : totalDeuda;
 
             if (calcCapital) calcCapital.textContent = `S/ ${monto.toFixed(2)}`;
-            if (calcTasaLbl) calcTasaLbl.textContent = `${tasa}%`;
+            if (calcTasaLbl) calcTasaLbl.textContent = tipoInteres === 'compuesto' ? `${tasa}% TEM` : `${tasa}%`;
             if (calcInteres) calcInteres.textContent = `+ S/ ${interesCalculado.toFixed(2)}`;
             if (calcTotal) calcTotal.textContent = `S/ ${totalDeuda.toFixed(2)}`;
             if (displayMontoCuota) displayMontoCuota.textContent = `S/ ${cuotaMes.toFixed(2)}`;
@@ -258,6 +277,7 @@ window.AsistenteModule = {
         if (inputMonto) inputMonto.addEventListener('input', actualizarSimuladorPrestamo);
         if (inputInteres) inputInteres.addEventListener('input', actualizarSimuladorPrestamo);
         if (inputNumCuotas) inputNumCuotas.addEventListener('input', actualizarSimuladorPrestamo);
+        if (selectTipoInteres) selectTipoInteres.addEventListener('change', actualizarSimuladorPrestamo);
 
         if (modManual && modAuto) {
             modManual.onchange = () => {
@@ -409,7 +429,8 @@ window.AsistenteModule = {
                         cuota_info,
                         generar_cuotas: esAutoCuotas,
                         num_cuotas,
-                        tasa_interes: categoria === 'prestamo' ? tasa_interes : 0
+                        tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
+                        tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
                     });
 
                     if (res.confirmar_razon_social) return avisoProveedor('crear',res);
@@ -637,12 +658,14 @@ window.AsistenteModule = {
     solicitud: 0,
     cargarObligaciones: async () => {
         const turno = ++AsistenteModule.solicitud;
+        const filtroModo = document.getElementById('filtro-modo-asistente');
         const filtroMes = document.getElementById('filtro-mes-asistente');
         const filtroAnio = document.getElementById('filtro-anio-asistente');
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const buscador = document.getElementById('buscador-asistente');
 
+        const modoVal = filtroModo ? filtroModo.value : 'actual';
         const mesVal = filtroMes && filtroMes.value !== 'todos' ? filtroMes.value : undefined;
         const anioVal = filtroAnio && filtroAnio.value !== 'todos' ? filtroAnio.value : undefined;
         const catVal = filtroCat ? filtroCat.value : 'todas';
@@ -650,8 +673,9 @@ window.AsistenteModule = {
         const q = buscador ? buscador.value.trim() : '';
 
         try {
+            const vista = (!mesVal && !anioVal && modoVal === 'actual') ? 'periodo' : modoVal;
             const res = await API.getObligaciones({
-                vista: !mesVal && !anioVal ? 'periodo' : 'actual',
+                vista,
                 mes: mesVal,
                 anio: anioVal,
                 categoria: catVal,

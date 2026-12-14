@@ -8,16 +8,19 @@ let claves;
 async function vapid() {
     if (!claves) {
         const {VAPID_PUBLIC_KEY:publicKey,VAPID_PRIVATE_KEY:privateKey} = process.env;
-        if (publicKey && privateKey) claves = {publicKey,privateKey};
-        else {
-            const fs = require('node:fs');
-            const archivo = require('node:path').join(__dirname,'../.vapid.json');
-            const push = await import('web-push');
-            if (!fs.existsSync(archivo)) {
-                try { fs.writeFileSync(archivo,JSON.stringify(push.generateVAPIDKeys()),{flag:'wx',mode:0o600}); }
-                catch (e) { if (e.code !== 'EEXIST') throw e; }
+        if (publicKey && privateKey) {
+            claves = {publicKey,privateKey};
+        } else {
+            const guardadas = (await db.preferencias('vapid:keys'))['vapid:keys'];
+            if (guardadas?.publicKey && guardadas?.privateKey) {
+                claves = {publicKey: guardadas.publicKey, privateKey: guardadas.privateKey};
+            } else {
+                const push = await import('web-push');
+                const generadas = push.generateVAPIDKeys();
+                await db.guardar('vapid:keys', generadas, true);
+                const actuales = (await db.preferencias('vapid:keys'))['vapid:keys'];
+                claves = actuales?.publicKey && actuales?.privateKey ? actuales : generadas;
             }
-            claves = JSON.parse(fs.readFileSync(archivo,'utf8'));
         }
     }
     return claves;

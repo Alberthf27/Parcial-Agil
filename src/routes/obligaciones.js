@@ -132,6 +132,10 @@ router.get('/', async (req, res) => {
             } else {
                 enriched = enriched.filter(o => o.fecha_vencimiento && o.fecha_vencimiento.slice(0,7) <= periodo);
             }
+        } else if (vista === 'emision') {
+            const coincide = fecha => fecha && (!mes || +fecha.slice(5,7) === +mes) &&
+                (!anio || +fecha.slice(0,4) === +anio);
+            enriched = enriched.filter(o => coincide(o.fecha_emision));
         } else {
             const coincide = fecha => fecha && (!mes || +fecha.slice(5,7) === +mes) &&
                 (!anio || +fecha.slice(0,4) === +anio);
@@ -216,7 +220,8 @@ router.post('/', manejar(async (req,res) => {
     const hoy = valid.ahoraPeru().slice(0,10);
     const venceHoy = nuevas.find(o => o.fecha_vencimiento === hoy);
     if (venceHoy) {
-        require('../avisos').notificarHoy(venceHoy.descripcion).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
+        const detallePush = `${venceHoy.beneficiario} · ${venceHoy.descripcion} (S/ ${Number(venceHoy.monto).toFixed(2)})`;
+        require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
     }
     res.status(201).json({ok:true, mensaje:'Registro completado.',
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
@@ -234,7 +239,8 @@ async function modificar(req,res,cambios,archivo) {
     exigir(row, 'La deuda cambió. Actualiza la lista y revisa los datos antes de continuar.', 409);
     const item = enrichObligacionWithSemaforo(row);
     if (item.estado === 'pendiente' && item.fecha_vencimiento === valid.ahoraPeru().slice(0,10)) {
-        require('../avisos').notificarHoy(item.descripcion).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
+        const detallePush = `${item.beneficiario} · ${item.descripcion} (S/ ${Number(item.monto).toFixed(2)})`;
+        require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
     }
     res.json({ok:true, obligacion:item});
 }

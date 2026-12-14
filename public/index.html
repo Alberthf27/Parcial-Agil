@@ -246,6 +246,13 @@
                                         class="w-full pl-8 pr-3 py-1.5 rounded bg-white border border-slate-300 focus:outline-none focus:border-blue-600 text-xs text-slate-900 placeholder-slate-400">
                                 </div>
 
+                                <!-- Modo de Filtro Temporal -->
+                                <select id="filtro-modo-asistente" title="Criterio del filtro por mes y año" class="px-2 py-1.5 rounded bg-blue-50 border border-blue-300 text-xs text-blue-900 font-semibold">
+                                    <option value="actual" selected>Corte: pendientes hasta el mes</option>
+                                    <option value="periodo">Solo vencen en ese mes</option>
+                                    <option value="emision">Por fecha de emisión</option>
+                                </select>
+
                                 <!-- Filtro Mes -->
                                 <select id="filtro-mes-asistente" class="px-2 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
                                     <option value="todos">Todos los Meses</option>
@@ -674,22 +681,29 @@
                         <span class="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded">Cálculo en Tiempo Real</span>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2">
+                    <div class="grid grid-cols-3 gap-2">
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tasa de Interés Total (%)</label>
-                            <input type="number" step="0.1" min="0" max="100" id="crear-interes" value="0" placeholder="0.0"
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo de Interés</label>
+                            <select id="crear-tipo-interes" class="w-full px-1.5 py-1 rounded bg-white border border-slate-300 text-xs font-semibold text-slate-800">
+                                <option value="simple" selected>Simple (% total)</option>
+                                <option value="compuesto">Compuesto (TEM %)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label id="lbl-crear-interes" class="block text-[10px] font-bold text-slate-600 mb-0.5">Tasa (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" id="crear-interes" value="0" placeholder="0.0"
                                 class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs font-mono font-bold text-slate-800">
                         </div>
                         <div>
-                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Modalidad de Cuotas</label>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Modalidad</label>
                             <div class="grid grid-cols-2 gap-1 pt-0.5">
                                 <label class="flex items-center gap-1 p-1 rounded border border-slate-200 bg-white cursor-pointer text-[10px]">
                                     <input type="radio" name="prestamo-modalidad" id="modalidad-manual" value="manual" checked class="text-blue-600">
-                                    <span>Individual</span>
+                                    <span>1 Pago</span>
                                 </label>
                                 <label class="flex items-center gap-1 p-1 rounded border border-slate-200 bg-white cursor-pointer text-[10px] font-bold text-blue-800">
                                     <input type="radio" name="prestamo-modalidad" id="modalidad-auto" value="auto" class="text-blue-600">
-                                    <span>N Cuotas</span>
+                                    <span>Cuotas</span>
                                 </label>
                             </div>
                         </div>
