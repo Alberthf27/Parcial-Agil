@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="/manifest.json">
     <title>CASTILLO ROBLES • Control Financiero y Pasivos</title>
     <link rel="stylesheet" href="/dist/tailwind.css">
     <script src="/vendor/lucide.js"></script>
@@ -102,9 +104,13 @@
                             <span>Dashboard</span>
                         </div>
                     </button>
-                    <button id="ver-anual" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Evolución anual</button>
+                    <button id="ver-anual" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="bar-chart-3" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Evolución anual</span>
+                    </button>
                     <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
                     <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
+                    <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación ahora</button>
                     <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
                     <p id="modo-demo" class="hidden px-3 py-2 text-xs text-amber-200">Simulación local · Sin dinero real</p>
                 </div>
@@ -160,6 +166,9 @@
                         </select>
                         <button type="button" id="btn-consultar-gerente" class="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-2.5 py-1 rounded transition-subtle">
                             Consultar
+                        </button>
+                        <button type="button" id="btn-grafico-anual" class="rounded bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 font-semibold text-xs px-2.5 py-1 transition-subtle">
+                            Gráfico 12 meses
                         </button>
                         <a id="abrir-pdf" target="_blank" rel="noopener" class="rounded bg-slate-900 text-white text-xs px-2 py-1">Reporte PDF</a>
                         <button id="enviar-pdf" class="rounded border px-2 py-1 text-xs bg-white">Enviar por correo</button>
@@ -232,10 +241,6 @@
                                         class="w-full pl-8 pr-3 py-1.5 rounded bg-white border border-slate-300 focus:outline-none focus:border-blue-600 text-xs text-slate-900 placeholder-slate-400">
                                 </div>
 
-                                <select id="vista-deudas" aria-label="Alcance" class="rounded border bg-white px-2 py-1.5 text-xs">
-                                    <option value="actual">Este mes + atrasadas</option>
-                                    <option value="periodo">Por periodo</option>
-                                </select>
                                 <!-- Filtro Mes -->
                                 <select id="filtro-mes-asistente" class="px-2 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
                                     <option value="todos">Todos los Meses</option>
@@ -1195,13 +1200,27 @@
     <!-- Scripts Modulares -->
     <script src="/js/documento.js"></script>
     <dialog id="anual" class="panel-deudas">
-        <form method="dialog"><button class="float-right rounded border px-3 py-1 text-xs">Cerrar</button></form>
-        <h2 class="text-lg font-bold">Deudas de los últimos 12 meses</h2>
-        <p class="text-sm text-slate-600">Totales por vencimiento, sin anulaciones. Selecciona un mes para ver el saldo pendiente.</p>
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">Evolución de Deudas · Últimos 12 Meses</h2>
+                <p class="text-xs text-slate-600 mt-0.5">Nivel 1: Totales por vencimiento (sin anulaciones). Haz clic en cualquier mes para navegar a su detalle.</p>
+            </div>
+            <form method="dialog"><button class="rounded border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cerrar</button></form>
+        </div>
+        <div class="flex items-center justify-end gap-4 text-xs text-slate-600 mt-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block"></span>Pendiente</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>Liquidado</span>
+        </div>
         <div class="overflow-x-auto"><div id="barras"></div></div>
-        <section aria-live="polite">
-            <h3 id="mes-detalle" class="font-bold pt-4"></h3>
-            <p class="text-sm text-slate-600">El detalle de las pagadas está en el <a id="pdf-detalle" class="text-blue-700 underline" target="_blank" rel="noopener">reporte mensual en PDF</a>.</p>
+        <section aria-live="polite" class="mt-4 pt-4 border-t border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Nivel 2 · Detalle del mes seleccionado</span>
+                    <h3 id="mes-detalle" class="font-bold text-base text-slate-900"></h3>
+                </div>
+                <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5" target="_blank" rel="noopener">Ver PDF completo (incluye pagadas)</a>
+            </div>
+            <div id="resumen-mes-anual" class="grid grid-cols-3 gap-2 mb-3 text-xs"></div>
             <div id="filas-detalle"></div>
         </section>
     </dialog>

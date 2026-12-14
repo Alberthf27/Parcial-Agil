@@ -41,25 +41,55 @@ async function unaVez(clave,accion) {
     catch (e) { await db.guardar(clave,null); throw e; }
 }
 
+async function enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush, detalle) {
+    const subject = process.env.VAPID_SUBJECT ||
+        (process.env.SMTP_USER ? 'mailto:' + process.env.SMTP_USER : 'mailto:admin@example.org');
+    const payload = detalle ? {hoy,cantidad,detalle} : {hoy,cantidad};
+    try {
+        await enviarPush(sub,JSON.stringify(payload),{
+            TTL:Math.max(1,Math.floor((Date.parse(hoy+'T23:59:59-05:00')-Date.now())/1000)),
+            timeout:10000, vapidDetails:{subject,...await vapid()}
+        });
+    } catch(e) {
+        if ([404,410].includes(e.statusCode)) await db.guardar(clave,null);
+        throw e;
+    }
+}
+
 async function avisar(clave, sub, hoy, cantidad, enviarPush) {
-    return unaVez('aviso:'+clave+':'+hoy,async()=>{
-        try {
-            await enviarPush(sub,JSON.stringify({hoy,cantidad}),{
-                TTL:Math.max(1,Math.floor((Date.parse(hoy+'T23:59:59-05:00')-Date.now())/1000)),
-                timeout:10000, vapidDetails:{subject:process.env.VAPID_SUBJECT || 'mailto:admin@example.org',...await vapid()}
-            });
-        } catch(e) {
-            if ([404,410].includes(e.statusCode)) await db.guardar(clave,null);
-            else throw e;
-        }
-    });
+    return unaVez('aviso:'+clave+':'+hoy,()=>enviarPushConVapid(clave,sub,hoy,cantidad,enviarPush));
+}
+
+async function contarVencenHoy(hoy) {
+    return (await deudas()).filter(o=>o.estado==='pendiente' && o.fecha_vencimiento===hoy).length;
+}
+
+async function notificarHoy(detalle, enviarPush = enviarNotificacion) {
+    const hoy = ahoraPeru().slice(0,10);
+    const dispositivos = Object.entries(await db.preferencias('push:'));
+    if (!dispositivos.length) return 0;
+    const cantidad = await contarVencenHoy(hoy);
+    if (!cantidad) return 0;
+    for (const [k,sub] of dispositivos) {
+        await db.guardar('aviso:'+k+':'+hoy,true,true);
+        await enviarPushConVapid(k,sub,hoy,cantidad,enviarPush,detalle)
+            .catch(()=>console.warn('No se pudo entregar un aviso de vencimiento.'));
+    }
+    return dispositivos.length;
+}
+
+async function probarDispositivo(clave, sub, enviarPush = enviarNotificacion) {
+    const hoy = ahoraPeru().slice(0,10);
+    const cantidad = await contarVencenHoy(hoy);
+    await enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush);
+    return cantidad;
 }
 
 async function revisar(enviarPush = enviarNotificacion) {
     const hoy = ahoraPeru().slice(0,10);
     const dispositivos = Object.entries(await db.preferencias('push:'));
     if (dispositivos.length) {
-        const cantidad = (await deudas()).filter(o=>o.estado==='pendiente' && o.fecha_vencimiento===hoy).length;
+        const cantidad = await contarVencenHoy(hoy);
         if (cantidad) for (const [k,sub] of dispositivos) {
             await avisar(k,sub,hoy,cantidad,enviarPush).catch(()=>console.warn('No se pudo entregar un aviso de vencimiento.'));
         }
@@ -75,4 +105,4 @@ function iniciar() {
     ejecutar();
     setInterval(ejecutar, 5*60*1000).unref();
 }
-module.exports = {iniciar, revisar, vapid, claveDispositivo, unaVez};
+module.exports = {iniciar, revisar, notificarHoy, probarDispositivo, vapid, claveDispositivo, unaVez};

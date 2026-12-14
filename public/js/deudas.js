@@ -27,20 +27,84 @@ window.Deudas = (() => {
 
     function detalle(item, boton) {
         for (const b of el('barras').children) b.setAttribute('aria-pressed',String(b === boton));
+        const liquidado = Math.max(0, +(item.total - item.saldo).toFixed(2));
         el('mes-detalle').textContent = [item.mes, 'Total ' + formatMoney(item.total),
             'Pendiente ' + formatMoney(item.saldo)].join(' · ');
         el('pdf-detalle').href = '/api/deudas/mensual?mes=' + item.mes;
+
+        const resumen = el('resumen-mes-anual');
+        if (resumen) {
+            resumen.replaceChildren();
+            for (const [titulo, valor, clase] of [
+                ['Total del mes', formatMoney(item.total), 'bg-slate-50 border-slate-200 text-slate-900'],
+                ['Ya liquidado (ver PDF)', formatMoney(liquidado), 'bg-emerald-50 border-emerald-200 text-emerald-800'],
+                ['Pendiente por pagar', formatMoney(item.saldo), 'bg-blue-50 border-blue-200 text-blue-900']
+            ]) {
+                const card = document.createElement('div');
+                card.className = 'rounded border p-2.5 ' + clase;
+                const lbl = document.createElement('span');
+                lbl.className = 'block text-[10px] uppercase font-semibold opacity-80';
+                lbl.textContent = titulo;
+                const num = document.createElement('strong');
+                num.className = 'font-mono-numbers text-sm';
+                num.textContent = valor;
+                card.append(lbl, num);
+                resumen.append(card);
+            }
+        }
+
         const lista = el('filas-detalle');
         lista.replaceChildren();
-        if (!item.pendientes.length) lista.textContent = 'Sin deudas pendientes en este mes.';
-        for (const deuda of item.pendientes) {
-            const fila = document.createElement('p');
-            fila.textContent = [formatFechaDDMMAA(deuda.fecha), deuda.proveedor, deuda.documento, deuda.concepto,
-                formatMoney(deuda.monto)].filter(Boolean).join(' · ');
-            const lineas = document.createElement('div');
-            Desglose.mostrar(lineas,deuda.detalles);
-            lista.append(fila,lineas);
+        if (!item.pendientes.length) {
+            const vacio = document.createElement('p');
+            vacio.className = 'text-xs text-slate-500 py-4 text-center bg-slate-50 rounded border border-slate-200';
+            vacio.textContent = item.total > 0
+                ? 'Todas las deudas de este mes ya están pagadas (consúltalas en el PDF).'
+                : 'Sin deudas registradas en este mes.';
+            lista.append(vacio);
+            return;
         }
+
+        const tabla = document.createElement('table');
+        tabla.className = 'w-full text-left dense-table border border-slate-200 rounded';
+        tabla.innerHTML = '<thead><tr><th>Vencimiento</th><th>Beneficiario</th><th>Concepto</th><th>Comprobante</th><th class="text-right">Importe</th></tr></thead>';
+        const tbody = document.createElement('tbody');
+        for (const deuda of item.pendientes) {
+            const tr = document.createElement('tr');
+            const tdFecha = document.createElement('td');
+            tdFecha.className = 'font-mono-numbers text-xs text-slate-600';
+            tdFecha.textContent = formatFechaDDMMAA(deuda.fecha);
+
+            const tdProv = document.createElement('td');
+            tdProv.className = 'text-xs text-slate-700';
+            tdProv.textContent = deuda.proveedor;
+
+            const tdConcepto = document.createElement('td');
+            tdConcepto.className = 'text-xs font-medium text-slate-900';
+            tdConcepto.style.whiteSpace = 'normal';
+            const tituloConcepto = document.createElement('div');
+            tituloConcepto.textContent = deuda.concepto;
+            tdConcepto.append(tituloConcepto);
+            if (deuda.detalles?.length) {
+                const lineas = document.createElement('div');
+                lineas.className = 'mt-1';
+                Desglose.mostrar(lineas, deuda.detalles);
+                tdConcepto.append(lineas);
+            }
+
+            const tdDoc = document.createElement('td');
+            tdDoc.className = 'font-mono text-xs text-slate-600';
+            tdDoc.textContent = deuda.documento || '—';
+
+            const tdMonto = document.createElement('td');
+            tdMonto.className = 'text-right font-mono-numbers font-semibold text-xs text-slate-900';
+            tdMonto.textContent = formatMoney(deuda.monto);
+
+            tr.append(tdFecha, tdProv, tdConcepto, tdDoc, tdMonto);
+            tbody.append(tr);
+        }
+        tabla.append(tbody);
+        lista.append(tabla);
     }
 
     async function anual() {
@@ -50,12 +114,38 @@ window.Deudas = (() => {
         barras.replaceChildren();
         for (const item of meses) {
             const b = document.createElement('button');
+            const liquidado = Math.max(0, +(item.total - item.saldo).toFixed(2));
             b.setAttribute('aria-label',item.mes + ' · ' + formatMoney(item.total));
-            const barra = document.createElement('i');
-            barra.style.height = (item.total ? Math.max(3,130 * item.total / max) : 0) + 'px';
+            b.title = `${item.mes}\nTotal: ${formatMoney(item.total)}\nLiquidado: ${formatMoney(liquidado)}\nPendiente: ${formatMoney(item.saldo)} (${item.pendientes.length})`;
+            const alturaTotal = item.total ? Math.max(4, Math.round(130 * item.total / max)) : 0;
+            const alturaPend = item.total && item.saldo ? Math.max(2, Math.round(alturaTotal * (item.saldo / item.total))) : 0;
+            const alturaPag = Math.max(0, alturaTotal - alturaPend);
+
+            const barra = document.createElement('div');
+            barra.className = 'barra-col';
+            barra.style.height = alturaTotal + 'px';
+            if (alturaPend > 0) {
+                const p = document.createElement('div');
+                p.className = 'barra-pendiente';
+                p.style.height = alturaPend + 'px';
+                barra.append(p);
+            }
+            if (alturaPag > 0) {
+                const g = document.createElement('div');
+                g.className = 'barra-pagada';
+                g.style.height = alturaPag + 'px';
+                barra.append(g);
+            }
+
             const fecha = new Date(item.mes + '-01T12:00:00');
-            b.append(item.total.toLocaleString('es-PE',{maximumFractionDigits:2}),barra,
-                fecha.toLocaleDateString('es-PE',{month:'short',year:'2-digit'}));
+            const labelMonto = document.createElement('span');
+            labelMonto.className = 'font-semibold text-[10px]';
+            labelMonto.textContent = item.total ? item.total.toLocaleString('es-PE',{maximumFractionDigits:2}) : '0';
+            const labelMes = document.createElement('span');
+            labelMes.className = 'capitalize text-[11px]';
+            labelMes.textContent = fecha.toLocaleDateString('es-PE',{month:'short',year:'2-digit'});
+
+            b.append(labelMonto,barra,labelMes);
             b.onclick = () => detalle(item,b);
             barras.append(b);
         }
@@ -66,17 +156,27 @@ window.Deudas = (() => {
 
     async function avisos() {
         const boton = el('activar-avisos');
+        const probar = el('probar-avisos');
         const estado = el('estado-avisos');
         if (!window.isSecureContext || !navigator.serviceWorker || !window.PushManager || !window.Notification) {
             boton.disabled = true;
+            ocultar('probar-avisos',true);
             estado.textContent = 'Usa HTTPS o localhost y un navegador compatible con notificaciones push.';
             return;
         }
         const actualizar = sub => {
             boton.textContent = sub ? 'Desactivar avisos del dispositivo' : 'Activar avisos del dispositivo';
+            ocultar('probar-avisos',!sub);
         };
         const registro = await navigator.serviceWorker.getRegistration('/');
         actualizar(await registro?.pushManager.getSubscription());
+        if (probar) probar.onclick = manejar(async () => {
+            const sw = await navigator.serviceWorker.ready;
+            const sub = await sw.pushManager.getSubscription();
+            if (!sub) return actualizar(null);
+            const {cantidad} = await api('probar-aviso',{suscripcion:sub.toJSON()});
+            Toast.success(cantidad ? `Notificación push enviada (${cantidad} vence hoy).` : 'Notificación push de prueba enviada.');
+        });
         boton.onclick = manejar(async () => {
             if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') {
                 estado.textContent = 'Habilita las notificaciones en los permisos del sitio.';
@@ -135,6 +235,8 @@ window.Deudas = (() => {
         }).catch(e => Toast.error(e.message));
         if (!admin) return;
         el('ver-anual').onclick = manejar(anual);
+        const btnGrafico = el('btn-grafico-anual');
+        if (btnGrafico) btnGrafico.onclick = manejar(anual);
         el('gerente-mes').onchange = periodo;
         const envio = el('enviar-pdf');
         envio.disabled = true;

@@ -200,6 +200,13 @@ test('Deudas visibles, periodo explícito, permisos y PDF', async () => {
     const vigentes = await listar('obligaciones');
     assert(vigentes.every(o=>o.estado==='pendiente' && o.fecha_vencimiento.slice(0,7)<=mes));
     assert.deepEqual(vigentes.filter(o=>o.descripcion==='Prueba de alcance').map(o=>o.fecha_vencimiento).sort(),[anterior,hoy]);
+    const [anioAnt, mesAnt] = anterior.slice(0,7).split('-');
+    const soloAtrasadas = await listar(`obligaciones?mes=${Number(mesAnt)}&anio=${anioAnt}`);
+    assert(soloAtrasadas.some(o=>o.fecha_vencimiento===anterior));
+    assert(!soloAtrasadas.some(o=>o.fecha_vencimiento===hoy));
+    const [anioSig, mesSig] = siguiente.slice(0,7).split('-');
+    const acumuladasSig = await listar(`obligaciones?mes=${Number(mesSig)}&anio=${anioSig}`);
+    assert.deepEqual(acumuladasSig.filter(o=>o.descripcion==='Prueba de alcance').map(o=>o.fecha_vencimiento).sort(),[anterior,hoy,siguiente]);
     assert((await listar('obligaciones?vista=periodo')).some(o=>o.fecha_vencimiento===siguiente));
     assert.equal((await listar('obligaciones?estado=pagado')).length,0);
     assert.equal((await api('obligaciones?vista=invalida')).status,400);
@@ -246,6 +253,12 @@ test('Una entrega por dispositivo y día y un PDF por mes con transportes de pru
         assert.equal(entregas.length,1);
         assert.equal(entregas[0].hoy,hoy);
         assert(entregas[0].cantidad>0);
+        const cantidadProbada = await avisos.probarDispositivo(clave,sub,enviarPush);
+        assert.equal(cantidadProbada,entregas[0].cantidad);
+        assert.equal(entregas.length,2);
+        await avisos.notificarHoy('Factura vence hoy',enviarPush);
+        assert.equal(entregas.length,3);
+        assert.equal(entregas[2].detalle,'Factura vence hoy');
         assert.equal(mensajes.length,1);
         assert.equal(mensajes[0].attachments[0].content.toString('ascii',0,5),'%PDF-');
         assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,200);

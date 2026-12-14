@@ -72,9 +72,10 @@ window.AsistenteModule = {
         document.getElementById('filtro-categoria-asistente').value = 'todas';
         const selMes = document.getElementById('filtro-mes-asistente');
         const selAnio = document.getElementById('filtro-anio-asistente');
+        const hoy = horaLima();
         configurarPeriodo(selAnio, selMes, false);
-        selMes.value = selAnio.value = 'todos';
-        document.getElementById('vista-deudas').value = 'actual';
+        selMes.value = String(Number(hoy.slice(5, 7)));
+        selAnio.value = hoy.slice(0, 4);
         document.getElementById('filtro-estado-asistente').value = 'todos';
 
         document.getElementById('btn-open-modal-crear').classList.toggle('hidden', AUTH.isGerente());
@@ -142,18 +143,17 @@ window.AsistenteModule = {
             AsistenteModule.cargarObligaciones();
         };
 
-        const vista = document.getElementById('vista-deudas');
-        vista.onchange = () => {
-            filtroMes.value = filtroAnio.value = filtroEst.value = 'todos';
+        filtroMes.onchange = () => {
+            if (filtroMes.value !== 'todos' && filtroAnio.value === 'todos') {
+                filtroAnio.value = horaLima().slice(0, 4);
+            }
             resetYcargar();
         };
-        filtroMes.onchange = filtroAnio.onchange = () => {
-            vista.value = 'periodo';
+        filtroAnio.onchange = () => {
             resetYcargar();
         };
         if (filtroCat) filtroCat.onchange = resetYcargar;
         filtroEst.onchange = () => {
-            if (filtroEst.value === 'anulado') vista.value = 'periodo';
             resetYcargar();
         };
         if (btnRefresh) btnRefresh.onclick = resetYcargar;
@@ -282,13 +282,6 @@ window.AsistenteModule = {
             ocultarAvisoCrear();
             const fEmis = inputEmision.value;
             const fVenc = inputVencimiento.value;
-            const cat = selectCatCrear.value;
-            const hoyISO = horaLima().slice(0,10);
-
-            if (cat === 'prestamo' && fEmis && fEmis < hoyISO) {
-                mostrarAvisoCrear('La fecha del préstamo no puede ser anterior a la fecha actual.', 'error');
-                return false;
-            }
 
             if (fEmis && fVenc && !inputVencimiento.disabled && fVenc < fEmis) {
                 mostrarAvisoCrear('La fecha de vencimiento no puede ser anterior a la emisión.', 'error');
@@ -658,7 +651,7 @@ window.AsistenteModule = {
 
         try {
             const res = await API.getObligaciones({
-                vista: document.getElementById('vista-deudas').value,
+                vista: !mesVal && !anioVal ? 'periodo' : 'actual',
                 mes: mesVal,
                 anio: anioVal,
                 categoria: catVal,

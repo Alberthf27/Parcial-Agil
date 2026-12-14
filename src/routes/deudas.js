@@ -18,6 +18,14 @@ router.post('/dispositivo',ruta(async(req,res)=>{
     if (req.body.activo) avisos.revisar().catch(()=>console.warn('No se pudo revisar vencimientos.'));
     res.json({ok:true});
 }));
+router.post('/probar-aviso',ruta(async(req,res)=>{
+    const sub = req.body.suscripcion;
+    const clave = avisos.claveDispositivo(sub);
+    const limpio = {endpoint:sub.endpoint,keys:sub.keys};
+    await db.guardar(clave,limpio);
+    const cantidad = await avisos.probarDispositivo(clave,limpio);
+    res.json({ok:true,cantidad});
+}));
 
 router.get('/correo',admin,(req,res)=>res.json({disponible:reportes.correoListo()}));
 router.get('/anual',admin,ruta(async(req,res)=>{

@@ -88,7 +88,6 @@ function obligaciones(body, anterior) {
     exigir(fecha(emision) && fecha(vence) && emision <= hoy && vence >= emision,
         'Revisa las fechas (2020 a 2035). La emisión no puede ser futura ni posterior al vencimiento.');
     if (anterior) exigir(emision === anterior.fecha_emision, 'La fecha de emisión es inmutable.');
-    else if (categoria === 'prestamo') exigir(emision === hoy, 'El préstamo debe emitirse hoy.');
 
     const auto = body.generar_cuotas ?? false;
     const tasa = body.tasa_interes ?? 0;

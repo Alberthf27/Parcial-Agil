@@ -33,7 +33,8 @@ test('El gerente habilita la tarjeta y el asistente simula un único pago con vo
     await g.click('#guardar-medios');
     await g.waitForSelector('#config-demo',{state:'hidden'});
     const p = await entrar('asistente');
-    await p.selectOption('#vista-deudas','periodo');
+    await p.selectOption('#filtro-mes-asistente','todos');
+    await p.selectOption('#filtro-anio-asistente','todos');
     const fila = p.locator('#tabla-obligaciones-asistente tr').filter({hasText:'Distribuidora Industrial'});
     await fila.getByText('Pagar',{exact:true}).click();
     await p.waitForSelector('#simular');
