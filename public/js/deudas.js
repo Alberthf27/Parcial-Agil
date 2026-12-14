@@ -240,16 +240,41 @@ window.Deudas = (() => {
         el('gerente-mes').onchange = periodo;
         const envio = el('enviar-pdf');
         envio.disabled = true;
-        api('correo').then(({disponible}) => {
+        let correoDestinoActual = '';
+        api('correo').then(({disponible, destinatario}) => {
+            correoDestinoActual = destinatario || '';
             envio.disabled = !disponible;
             envio.textContent = disponible ? 'Enviar por correo' : 'Correo sin configurar';
-            envio.title = disponible ? 'Enviar al destinatario configurado' : 'Configura SMTP y REPORTE_EMAIL en el servidor.';
+            envio.title = disponible ? 'Elegir correo y enviar el reporte PDF' : 'Configura SMTP_HOST, SMTP_USER, SMTP_PASS y SMTP_FROM en Render.';
         }).catch(e => Toast.error(e.message));
         envio.onclick = manejar(async () => {
             const mes = periodo();
-            if (!confirm('¿Enviar el PDF de ' + mes + ' al correo configurado?')) return;
-            await api('enviar',{mes});
-            Toast.success('El servidor de correo aceptó el reporte.');
+            const dialogo = el('modal-enviar-pdf');
+            const inputDestino = el('enviar-pdf-destino');
+            const aviso = el('enviar-pdf-aviso');
+            el('enviar-pdf-mes').textContent = mes;
+            if (inputDestino) inputDestino.value = correoDestinoActual;
+            if (aviso) aviso.textContent = '';
+            dialogo.showModal();
+            el('form-enviar-pdf').onsubmit = async (e) => {
+                e.preventDefault();
+                const destino = inputDestino.value.trim();
+                const btn = el('btn-confirmar-enviar-pdf');
+                btn.disabled = true;
+                btn.textContent = 'Enviando PDF...';
+                if (aviso) aviso.textContent = '';
+                try {
+                    const r = await api('enviar', { mes, destino });
+                    correoDestinoActual = r.destinatario || destino;
+                    dialogo.close();
+                    Toast.success(`Reporte PDF de ${mes} enviado a ${correoDestinoActual}.`);
+                } catch (err) {
+                    if (aviso) aviso.textContent = err.message;
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = 'Enviar reporte PDF ahora';
+                }
+            };
         });
         const opciones = [...el('config-demo').querySelectorAll('input')];
         el('medios-demo').onclick = manejar(async () => {

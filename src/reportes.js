@@ -82,20 +82,37 @@ async function mensual(mes) {
     ]);
 }
 
-function correoListo() {
-    return ['SMTP_HOST','SMTP_USER','SMTP_PASS','SMTP_FROM','REPORTE_EMAIL'].every(k=>Boolean(process.env[k]));
+function smtpListo() {
+    return ['SMTP_HOST','SMTP_USER','SMTP_PASS','SMTP_FROM'].every(k=>Boolean(process.env[k]));
 }
 
-async function enviar(mes) {
-    exigir(correoListo(),'Falta configurar SMTP y el correo destinatario en el servidor.',503);
-    const {SMTP_HOST:host,SMTP_PORT,SMTP_USER:user,SMTP_PASS:pass,SMTP_FROM:from,REPORTE_EMAIL:to} = process.env;
+async function correoGuardado() {
+    const prefs = await db.preferencias('reporte:email');
+    const guardado = prefs['reporte:email'];
+    if (typeof guardado === 'string' && guardado.trim()) return guardado.trim();
+    return (process.env.REPORTE_EMAIL || '').trim();
+}
+
+function correoListo() {
+    return smtpListo() && Boolean(process.env.REPORTE_EMAIL);
+}
+
+async function enviar(mes, destino) {
+    exigir(smtpListo(),'Falta configurar el servidor de correo (SMTP) en Render.',503);
+    const correoDestino = typeof destino === 'string' && destino.trim() ? destino.trim() : await correoGuardado();
+    exigir(correoDestino && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino),'Ingresa un correo destinatario válido para recibir el reporte PDF.',400);
+    if (typeof destino === 'string' && destino.trim()) {
+        await db.guardar('reporte:email', correoDestino);
+    }
+    const {SMTP_HOST:host,SMTP_PORT,SMTP_USER:user,SMTP_PASS:pass,SMTP_FROM:from} = process.env;
     const port = Number(SMTP_PORT || 587);
     const content = await mensual(mes);
     const transport = mail.createTransport({host,port,secure:port===465,requireTLS:true,auth:{user,pass}});
-    const entrega = await transport.sendMail({from,to,subject:'CashFlow Guard | Reporte '+mes,
+    const entrega = await transport.sendMail({from,to:correoDestino,subject:'CashFlow Guard | Reporte '+mes,
         text:'Se adjunta el reporte de vencimientos y pagos del periodo '+mes+'.',
         attachments:[{filename:'deudas-'+mes+'.pdf',content,contentType:'application/pdf'}]});
     exigir(entrega.accepted.length && !entrega.rejected.length,'El servidor de correo rechazó el envío.',502);
+    return correoDestino;
 }
 
-module.exports = {anual, deudas, mensual, enviar, correoListo, mesRelativo, generarPDF};
+module.exports = {anual, deudas, mensual, enviar, correoListo, smtpListo, correoGuardado, mesRelativo, generarPDF};

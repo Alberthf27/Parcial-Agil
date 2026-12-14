@@ -261,6 +261,11 @@ test('Una entrega por dispositivo y día y un PDF por mes con transportes de pru
         assert.equal(entregas[2].detalle,'Factura vence hoy');
         assert.equal(mensajes.length,1);
         assert.equal(mensajes[0].attachments[0].content.toString('ascii',0,5),'%PDF-');
+        const envioCustom = await api('deudas/enviar',{mes:hoy.slice(0,7),destino:'profe@universidad.edu.pe'},gerente);
+        assert.equal(envioCustom.status,200);
+        assert.equal((await envioCustom.json()).destinatario,'profe@universidad.edu.pe');
+        const cfgCorreo = await (await api('deudas/correo',null,gerente)).json();
+        assert.equal(cfgCorreo.destinatario,'profe@universidad.edu.pe');
         assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,200);
         assert.deepEqual(await db.preferencias('push:'),{});
     } finally {

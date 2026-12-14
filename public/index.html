@@ -1261,6 +1261,29 @@
         <button id="guardar-medios" class="rounded px-3 py-2 bg-slate-900 text-white text-sm">Guardar</button>
         <form method="dialog" class="inline"><button class="rounded border px-3 py-2 text-sm">Cancelar</button></form>
     </dialog>
+    <dialog id="modal-enviar-pdf" class="panel-deudas">
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
+            <div>
+                <h2 class="font-bold text-base text-slate-900">Enviar Reporte Mensual PDF</h2>
+                <p class="text-xs text-slate-600 mt-0.5">Periodo: <strong id="enviar-pdf-mes" class="font-mono text-slate-900"></strong> (incluye deudas pagadas y pendientes)</p>
+            </div>
+            <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
+        </div>
+        <form id="form-enviar-pdf" class="space-y-3 text-xs">
+            <div>
+                <label class="block font-semibold text-slate-700 mb-1">Correo electrónico destinatario</label>
+                <input id="enviar-pdf-destino" type="email" required placeholder="gerencia@empresa.pe"
+                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
+                <p class="text-[11px] text-slate-500 mt-1">Se recordará como correo predeterminado para futuros envíos.</p>
+            </div>
+            <p id="enviar-pdf-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="submit" id="btn-confirmar-enviar-pdf" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3.5 py-1.5">
+                    Enviar reporte PDF ahora
+                </button>
+            </div>
+        </form>
+    </dialog>
     <dialog id="mp-ajustes" class="panel-deudas">
         <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
             <div>
