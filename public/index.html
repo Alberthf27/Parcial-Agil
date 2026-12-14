@@ -71,10 +71,10 @@
     <!-- ========================================== -->
     <!-- 2. APLICACIÓN PRINCIPAL CON SIDEBAR BENTO  -->
     <!-- ========================================== -->
-    <div id="view-app" class="hidden flex-1 flex h-screen overflow-hidden">
-        
-        <!-- SIDEBAR IZQUIERDA DE MÓDULOS (Escala Cómoda y Legible) -->
-        <aside class="w-56 app-sidebar flex flex-col justify-between flex-shrink-0 z-20">
+    <div id="view-app" class="hidden flex-1 flex h-screen overflow-hidden relative">
+        <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-slate-950/50 z-30 md:hidden"></div>
+        <!-- SIDEBAR IZQUIERDA DE MÓDULOS -->
+        <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-60 md:w-56 -translate-x-full md:translate-x-0 md:static app-sidebar flex flex-col justify-between flex-shrink-0 transition-transform duration-200">
             <!-- Top: Brand -->
             <div>
                 <div class="h-14 px-3.5 border-b border-slate-800 flex items-center justify-between">
@@ -84,6 +84,9 @@
                         </div>
                         <span class="font-bold text-sm text-white tracking-tight">CASTILLO ROBLES</span>
                     </div>
+                    <button type="button" id="btn-close-sidebar" class="md:hidden p-1 rounded text-slate-400 hover:text-white" aria-label="Cerrar menú">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
                 </div>
 
                 <!-- Navigation Modules -->
@@ -115,13 +118,13 @@
                         <span>Billetera y Tarjeta (MP)</span>
                     </button>
                     <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Activar avisos del dispositivo</button>
-                    <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación ahora</button>
+                    <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación</button>
                     <p id="estado-avisos" role="status" class="px-3 text-xs text-slate-400"></p>
                     <p id="modo-demo" class="hidden px-3 py-2 text-xs text-amber-200">Simulación local · Sin dinero real</p>
                 </div>
             </div>
 
-            <!-- Bottom: User & Status (Legible y Cómodo) -->
+            <!-- Bottom: User & Status -->
             <div class="p-3 border-t border-slate-800 bg-slate-950/60">
                 <div class="flex items-center justify-between px-1 py-1">
                     <div class="min-w-0 pr-1">
@@ -139,17 +142,20 @@
         <!-- ÁREA PRINCIPAL BENTO GRID -->
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-100">
             
-            <!-- Barra Superior Minimalista -->
-            <header class="h-12 bg-white border-b border-slate-300 px-4 flex items-center justify-between flex-shrink-0">
-                <div class="flex items-center gap-2 text-xs font-medium text-slate-500">
-                    <span class="text-slate-400">Castillo Robles</span>
-                    <span>/</span>
-                    <span id="view-title-breadcrumb" class="font-bold text-slate-800">Control de Obligaciones y Pagos</span>
+            <!-- Barra Superior Responsive -->
+            <header class="min-h-12 bg-white border-b border-slate-300 px-3 md:px-4 py-2 md:py-0 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+                <div class="flex items-center gap-2 text-xs font-medium text-slate-500 min-w-0">
+                    <button type="button" id="btn-menu-mobile" class="md:hidden p-1.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-100" aria-label="Abrir menú">
+                        <i data-lucide="menu" class="w-4 h-4"></i>
+                    </button>
+                    <span class="hidden sm:inline text-slate-400">Castillo Robles</span>
+                    <span class="hidden sm:inline">/</span>
+                    <span id="view-title-breadcrumb" class="font-bold text-slate-800 truncate">Control de Obligaciones</span>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                     <!-- Selector de Periodo visible para Gerente -->
-                    <div id="container-periodo-gerente" class="hidden flex items-center gap-1 bg-slate-100 p-0.5 rounded border border-slate-300">
+                    <div id="container-periodo-gerente" class="hidden flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded border border-slate-300">
                         <select id="gerente-mes" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-xs font-semibold text-slate-700">
                             <option value="1">Enero</option>
                             <option value="2">Febrero</option>
@@ -175,14 +181,14 @@
                         <button type="button" id="btn-grafico-anual" class="rounded bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100 font-semibold text-xs px-2.5 py-1 transition-subtle">
                             Gráfico 12 meses
                         </button>
-                        <a id="abrir-pdf" target="_blank" rel="noopener" class="rounded bg-slate-900 text-white text-xs px-2 py-1">Reporte PDF</a>
-                        <button id="enviar-pdf" class="rounded border px-2 py-1 text-xs bg-white">Enviar por correo</button>
+                        <a id="abrir-pdf" target="_blank" rel="noopener" class="rounded bg-slate-900 text-white text-xs px-2 py-1">PDF</a>
+                        <button id="enviar-pdf" class="rounded border px-2 py-1 text-xs bg-white">Enviar correo</button>
                     </div>
                 </div>
             </header>
 
             <!-- CONTENEDOR SCROLLABLE -->
-            <main class="flex-1 flex flex-col min-h-0 p-3.5 overflow-hidden">
+            <main class="flex-1 flex flex-col min-h-0 p-2.5 md:p-3.5 overflow-y-auto md:overflow-hidden">
 
                 <!-- ========================================== -->
                 <!-- VISTA ASISTENTE (OBLIGACIONES)             -->
@@ -812,15 +818,13 @@
                 </div>
                 <div id="mp-proveedor-box" class="hidden p-3 rounded bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <strong class="text-blue-900">Pago directo sin subir voucher</strong>
+                        <strong class="text-blue-900">Mercado Pago</strong>
                         <span id="mp-modo-badge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800"></span>
                     </div>
-                    <p class="text-[11px] text-blue-900/90 leading-snug">
-                        Al aprobarse con Yape o Tarjeta, el sistema certifica el pago y adjunta el comprobante PDF automáticamente.
-                    </p>
+                    <p class="text-[11px] text-blue-900/90">Comprobante PDF automático al aprobarse.</p>
                     <p id="mp-nota-config" class="text-[11px] text-blue-800 font-medium hidden"></p>
                     <button type="button" id="btn-abrir-mp" class="w-full rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-2 transition-subtle shadow-2xs">
-                        Pagar ahora con Yape o Tarjeta
+                        Pagar con Yape o Tarjeta
                     </button>
                 </div>
                 <div id="pago-manual-fields" class="space-y-2.5">
@@ -838,35 +842,30 @@
 
                 <div class="grid grid-cols-3 gap-2">
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">
-                            Fecha Pago <span class="text-[9px] text-slate-400 font-normal">(Auto)</span>
-                        </label>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Fecha</label>
                         <input type="date" id="pagar-fecha" readonly tabindex="-1"
                             class="w-full px-2 py-1.5 rounded bg-slate-100 border border-slate-200 text-xs text-slate-600 font-mono-numbers cursor-not-allowed select-none">
                     </div>
                     <div>
-                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">
-                            Hora Pago <span class="text-[9px] text-slate-400 font-normal">(Auto)</span>
-                        </label>
+                        <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Hora</label>
                         <input type="time" id="pagar-hora" readonly tabindex="-1"
                             class="w-full px-2 py-1.5 rounded bg-slate-100 border border-slate-200 text-xs text-slate-600 font-mono-numbers cursor-not-allowed select-none">
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-700 mb-0.5">N° Operación</label>
-                        <input type="text" id="pagar-nro-operacion" required placeholder="Ej. 894120" maxlength="12" inputmode="numeric"
+                        <input type="text" id="pagar-nro-operacion" required placeholder="894120" maxlength="12" inputmode="numeric"
                             class="w-full px-2 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono focus:border-blue-600 focus:outline-none">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Comprobante Digital (Voucher / PDF)</label>
+                    <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">Comprobante (JPG, PNG, PDF)</label>
                     <div class="border border-dashed border-slate-300 rounded p-2.5 text-center bg-slate-50 relative hover:border-blue-600">
                         <input type="file" id="pagar-archivo" accept=".png,.jpg,.jpeg,.webp,.pdf" required
                             class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
                         <div id="preview-placeholder">
                             <i data-lucide="upload-cloud" class="w-5 h-5 mx-auto text-slate-400 mb-0.5"></i>
-                            <p class="text-xs text-slate-700 font-medium">Adjuntar archivo</p>
-                            <p class="text-[9px] text-slate-400">JPG, PNG, WEBP o PDF hasta 10 MB. No reutilices comprobantes.</p>
+                            <p class="text-xs text-slate-700 font-medium">Adjuntar voucher</p>
                         </div>
                         <div id="preview-container" class="hidden">
                             <img id="preview-img" class="max-h-20 mx-auto rounded border border-slate-200 mb-1 object-contain" alt="Preview">
@@ -875,13 +874,10 @@
                     </div>
                 </div>
 
-                <!-- Doble Verificación en la Misma Interfaz -->
-                <div class="p-3 bg-amber-50 rounded-lg border border-amber-300 shadow-2xs">
-                    <label class="flex items-start gap-2 cursor-pointer">
-                        <input type="checkbox" id="pagar-declaracion-responsabilidad" required class="mt-0.5 text-emerald-600 w-4 h-4 rounded">
-                        <span class="text-xs text-amber-950 leading-relaxed">
-                            <b>Doble Verificación y Asunción de Responsabilidad:</b> Confirmo haber verificado que el comprobante adjunto, el método y monto son legítimos y exactos. Asumo la responsabilidad por este registro sabiendo que es una acción definitiva y no se admiten modificaciones.
-                        </span>
+                <div class="p-2.5 bg-amber-50 rounded border border-amber-200">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" id="pagar-declaracion-responsabilidad" required class="text-emerald-600 w-4 h-4 rounded shrink-0">
+                        <span class="text-xs text-amber-950 font-medium">Confirmo que el comprobante y el monto son exactos.</span>
                     </label>
                 </div>
 
@@ -891,7 +887,7 @@
                     </button>
                     <button type="submit" id="btn-submit-pago" class="px-3 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1">
                         <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                        <span>Confirmar Pago al 100%</span>
+                        <span>Confirmar pago</span>
                     </button>
                 </div>
                 </div>
@@ -903,7 +899,7 @@
     <!-- MODAL 3: MODIFICAR / EDITAR OBLIGACIÓN     -->
     <!-- ========================================== -->
     <div id="modal-editar-obligacion" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop">
-        <div class="bg-white rounded-lg shadow-2xl max-w-xl w-full overflow-hidden border border-slate-300">
+        <div class="bg-white rounded-lg shadow-2xl max-w-lg w-full overflow-hidden border border-slate-300 max-h-[92vh] flex flex-col">
             <div class="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
                 <div class="flex items-center gap-2">
                     <span class="p-1 rounded bg-blue-100 text-blue-700"><i data-lucide="edit-3" class="w-4 h-4"></i></span>
@@ -1244,8 +1240,8 @@
     <dialog id="anual" class="panel-deudas">
         <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
             <div>
-                <h2 class="text-lg font-bold text-slate-900">Evolución de Deudas · Últimos 12 Meses</h2>
-                <p class="text-xs text-slate-600 mt-0.5">Nivel 1: Totales por vencimiento (sin anulaciones). Haz clic en cualquier mes para navegar a su detalle.</p>
+                <h2 class="text-base font-bold text-slate-900">Deudas · Últimos 12 Meses</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Selecciona un mes para ver su detalle.</p>
             </div>
             <form method="dialog"><button class="rounded border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
@@ -1256,119 +1252,107 @@
         <div class="overflow-x-auto"><div id="barras"></div></div>
         <section aria-live="polite" class="mt-4 pt-4 border-t border-slate-200">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div>
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Nivel 2 · Detalle del mes seleccionado</span>
-                    <h3 id="mes-detalle" class="font-bold text-base text-slate-900"></h3>
-                </div>
-                <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5" target="_blank" rel="noopener">Ver PDF completo (incluye pagadas)</a>
+                <h3 id="mes-detalle" class="font-bold text-sm text-slate-900"></h3>
+                <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-1.5" target="_blank" rel="noopener">Ver PDF del mes</a>
             </div>
-            <div id="resumen-mes-anual" class="grid grid-cols-3 gap-2 mb-3 text-xs"></div>
-            <div id="filas-detalle"></div>
+            <div id="resumen-mes-anual" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3 text-xs"></div>
+            <div id="filas-detalle" class="overflow-x-auto"></div>
         </section>
     </dialog>
     <dialog id="config-demo" class="panel-deudas">
-        <h2 class="font-bold">Medios simulados para proveedores</h2>
-        <p class="text-sm text-slate-600">Habilita las opciones de prueba para el asistente. No se usan datos bancarios.</p>
+        <h2 class="font-bold">Medios simulados</h2>
         <label class="block my-3"><input type="checkbox" value="Billetera digital"> Billetera de prueba</label>
         <label class="block my-3"><input type="checkbox" value="Tarjeta"> Tarjeta de prueba</label>
         <button id="guardar-medios" class="rounded px-3 py-2 bg-slate-900 text-white text-sm">Guardar</button>
         <form method="dialog" class="inline"><button class="rounded border px-3 py-2 text-sm">Cancelar</button></form>
     </dialog>
     <dialog id="modal-enviar-pdf" class="panel-deudas">
-        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
-            <div>
-                <h2 class="font-bold text-base text-slate-900">Enviar Reporte Mensual PDF</h2>
-                <p class="text-xs text-slate-600 mt-0.5">Periodo: <strong id="enviar-pdf-mes" class="font-mono text-slate-900"></strong> (incluye deudas pagadas y pendientes)</p>
-            </div>
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-2.5 mb-3">
+            <h2 class="font-bold text-sm text-slate-900">Enviar PDF · <span id="enviar-pdf-mes" class="font-mono text-blue-700"></span></h2>
             <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
         <form id="form-enviar-pdf" class="space-y-3 text-xs">
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">Correo electrónico destinatario</label>
+                <label class="block font-semibold text-slate-700 mb-1">Correo destinatario</label>
                 <input id="enviar-pdf-destino" type="email" required placeholder="gerencia@empresa.pe"
-                    class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
-                <p class="text-[11px] text-slate-500 mt-1">Se recordará como correo predeterminado para futuros envíos.</p>
+                    class="w-full px-2.5 py-2 rounded border border-slate-300 text-xs">
             </div>
             <p id="enviar-pdf-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                <button type="submit" id="btn-confirmar-enviar-pdf" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3.5 py-1.5">
-                    Enviar reporte PDF ahora
+            <div class="flex justify-end pt-2 border-t border-slate-200">
+                <button type="submit" id="btn-confirmar-enviar-pdf" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-1.5">
+                    Enviar PDF
                 </button>
             </div>
         </form>
     </dialog>
     <dialog id="mp-ajustes" class="panel-deudas">
-        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
-            <div>
-                <h2 class="font-bold text-base text-slate-900">Billetera digital y Tarjeta (Mercado Pago)</h2>
-                <p class="text-xs text-slate-600 mt-0.5">Configura los medios autorizados para pagar deudas de proveedores directo desde el sistema.</p>
-            </div>
+        <div class="flex items-center justify-between gap-3 border-b border-slate-200 pb-2.5 mb-3">
+            <h2 class="font-bold text-sm text-slate-900">Billetera y Tarjeta (MP)</h2>
             <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
         <p id="mp-creds-estado" class="text-xs p-2 rounded mb-3"></p>
         <form id="mp-form-ajustes" class="space-y-3 text-xs">
             <div class="space-y-2 p-2.5 rounded border border-slate-200 bg-slate-50">
-                <p class="font-semibold text-slate-800">Medios habilitados para el Asistente:</p>
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" value="yape" class="rounded">
-                    <span><strong>Yape</strong> (Billetera digital · Celular + código de aprobación OTP)</span>
+                    <span><strong>Yape</strong></span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" value="tarjeta" class="rounded">
-                    <span><strong>Tarjeta de crédito / débito</strong> (Checkout API · Card Payment Brick)</span>
+                    <span><strong>Tarjeta crédito / débito</strong></span>
                 </label>
             </div>
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">Referencia de cuenta / tarjeta configurada (opcional)</label>
-                <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Ej. Visa Empresarial •••• 0604 / Yape Gerencia"
+                <label class="block font-semibold text-slate-700 mb-1">Cuenta / tarjeta (opcional)</label>
+                <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa •••• 0604 / Yape Gerencia"
                     class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
             </div>
             <div>
-                <label class="block font-semibold text-slate-700 mb-1">Correo del pagador predeterminado (opcional)</label>
+                <label class="block font-semibold text-slate-700 mb-1">Correo del pagador (opcional)</label>
                 <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
                     class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
             </div>
             <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
-            <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
-                <button type="submit" class="rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-3.5 py-1.5">Guardar configuración</button>
+            <div class="flex justify-end pt-2 border-t border-slate-200">
+                <button type="submit" class="rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-1.5">Guardar</button>
             </div>
         </form>
     </dialog>
     <dialog id="mp-orden" class="panel-deudas">
-        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-3 mb-3">
-            <div>
-                <h2 class="font-bold text-base text-slate-900">Pago directo a Proveedor</h2>
-                <p id="mp-orden-empresa" class="text-xs text-slate-600 mt-0.5"></p>
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-2.5 mb-3">
+            <div class="min-w-0">
+                <h2 class="font-bold text-sm text-slate-900">Pago a Proveedor</h2>
+                <p id="mp-orden-empresa" class="text-xs text-slate-600 truncate"></p>
             </div>
             <form method="dialog"><button class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-100">Cerrar</button></form>
         </div>
         <div class="flex items-center justify-between p-2.5 rounded bg-slate-50 border border-slate-200 mb-3 text-xs">
-            <span class="font-semibold text-slate-700">Total a pagar:</span>
+            <span class="font-semibold text-slate-700">Total</span>
             <strong id="mp-orden-total" class="text-base font-mono-numbers text-emerald-700">S/ 0.00</strong>
         </div>
         <div class="flex gap-2 mb-3">
-            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Yape (Billetera)</button>
+            <button type="button" id="mp-tab-yape" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Yape</button>
             <button type="button" id="mp-tab-tarjeta" class="flex-1 rounded px-3 py-1.5 text-xs font-semibold border border-slate-300">Tarjeta</button>
         </div>
         <div id="mp-panel-yape" class="hidden">
             <form id="mp-form-yape" class="space-y-2.5 text-xs">
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Celular asociado a Yape (9 dígitos)</label>
-                    <input id="mp-yape-phone" type="tel" maxlength="9" inputmode="numeric" required placeholder="Ej. 987654321 (prueba: 111111111)"
+                    <label class="block font-semibold text-slate-700 mb-1">Celular Yape</label>
+                    <input id="mp-yape-phone" type="tel" maxlength="9" inputmode="numeric" required placeholder="987654321"
                         class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Código de aprobación Yape (OTP de 6 dígitos)</label>
-                    <input id="mp-yape-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="Ej. 123456 (generado en tu app Yape)"
+                    <label class="block font-semibold text-slate-700 mb-1">Código de aprobación (6 dígitos)</label>
+                    <input id="mp-yape-otp" type="text" maxlength="6" inputmode="numeric" required placeholder="123456"
                         class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-xs">
                 </div>
                 <div>
-                    <label class="block font-semibold text-slate-700 mb-1">Correo de confirmación</label>
+                    <label class="block font-semibold text-slate-700 mb-1">Correo</label>
                     <input id="mp-yape-email" type="email" required placeholder="pagador@empresa.pe"
                         class="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs">
                 </div>
                 <button type="submit" id="mp-btn-pagar-yape" class="w-full rounded bg-purple-700 hover:bg-purple-800 text-white font-semibold px-3 py-2">
-                    Confirmar pago con Yape
+                    Pagar con Yape
                 </button>
             </form>
         </div>
