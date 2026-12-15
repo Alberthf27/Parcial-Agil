@@ -366,7 +366,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         const saveRes = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
             method: 'POST',
             cookie: loginGerente.cookie,
-            body: { token: 'tok_corp_abc', email: 'gerencia@castillorobles.pe' }
+            body: { token: 'tok_corp_abc', email: 'test_payer_123@testuser.com' }
         });
         assert.equal(saveRes.status, 201);
         assert.equal(saveRes.data.tarjeta.cardId, 'CARD_CORP_888');

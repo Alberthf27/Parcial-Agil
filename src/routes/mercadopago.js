@@ -178,6 +178,10 @@ router.post('/tarjeta-guardada', async (req, res, next) => {
 
         const config = await leerConfigAdmin();
         const email = String(body.email || config.correoPagador || '').trim().toLowerCase();
+        if (mp.esSandbox(creds)) {
+            exigir(/^test_payer_\d{1,10}@testuser\.com$/.test(email),
+                'Modo de prueba. Actualiza la página y usa el correo de prueba sugerido y una tarjeta ficticia de Mercado Pago.');
+        }
         exigir(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Ingresa un correo válido para asociar la tarjeta en Mercado Pago.');
 
         const anterior = await leerTarjetaGuardada();
