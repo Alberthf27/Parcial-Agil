@@ -45,8 +45,9 @@ function validarRucSunat(ruc) {
 function proveedor(body) {
     exigir(body && typeof body === 'object', 'Datos de proveedor inválidos.');
     const ruc = String(body.ruc || '').trim();
-    exigir(validarRucSunat(ruc), 'RUC inválido. Debe tener 11 dígitos, prefijo SUNAT (10, 15, 16, 17 o 20) y dígito verificador correcto.');
-    const razon_social = texto(body.razon_social, 'La razón social', 2, 150);
+    const esDniValido = /^\d{8}$/.test(ruc) && !/^0+$/.test(ruc);
+    exigir(esDniValido || validarRucSunat(ruc), 'Documento inválido. Ingresa un DNI (8 dígitos) o un RUC SUNAT válido (11 dígitos con dígito verificador).');
+    const razon_social = texto(body.razon_social, 'La razón social o nombre', 2, 150);
 
     const nombreComRaw = typeof body.nombre_comercial === 'string' ? body.nombre_comercial.trim() : '';
     const nombre_comercial = nombreComRaw ? texto(nombreComRaw, 'El nombre comercial', 2, 150) : null;

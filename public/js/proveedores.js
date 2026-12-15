@@ -192,49 +192,51 @@ window.ProveedoresModule = (() => {
         el('filtro-estado-proveedores')?.addEventListener('change', renderTabla);
         el('btn-prov-cancelar')?.addEventListener('click', resetForm);
 
+        const esDocProvValido = (v) => (/^\d{8}$/.test(v) && !/^0+$/.test(v)) || validarRucSunatCliente(v);
+
         const consultarRucProv = async (silencioso = false) => {
-            const ruc = (el('prov-ruc')?.value || '').trim();
+            const doc = (el('prov-ruc')?.value || '').trim();
             const estadoEl = el('prov-ruc-estado');
-            if (!validarRucSunatCliente(ruc)) {
-                if (!silencioso) Toast.warning('Ingresa un RUC SUNAT válido de 11 dígitos.');
+            if (!esDocProvValido(doc)) {
+                if (!silencioso) Toast.warning('Ingresa un DNI válido (8 dígitos) o un RUC SUNAT válido (11 dígitos).');
                 return;
             }
             const btn = el('btn-buscar-prov-ruc');
-            if (btn) btn.disabled = true;
+            const etiqueta = doc.length === 8 ? 'RENIEC' : 'SUNAT';
             if (estadoEl) {
-                estadoEl.textContent = 'Consultando SUNAT...';
+                estadoEl.textContent = `Consultando ${etiqueta}...`;
                 estadoEl.className = 'text-[11px] text-slate-500 mt-1';
             }
-            try {
-                const res = await API.consultarDocumento(ruc);
-                if (res.ok && res.nombre) {
-                    if (el('prov-razon')) el('prov-razon').value = res.nombre;
-                    const extra = [res.estado, res.condicion].filter(Boolean).join(' · ');
-                    if (estadoEl) {
-                        estadoEl.textContent = `✓ ${res.fuente.toUpperCase()}${extra ? ` · ${extra}` : ''}`;
-                        estadoEl.className = 'text-[11px] font-semibold text-emerald-700 mt-1';
+            await window.conCarga(btn, 'Buscando...', async () => {
+                try {
+                    const res = await API.consultarDocumento(doc);
+                    if (res.ok && res.nombre) {
+                        if (el('prov-razon')) el('prov-razon').value = res.nombre;
+                        const extra = [res.estado, res.condicion].filter(Boolean).join(' · ');
+                        if (estadoEl) {
+                            estadoEl.textContent = `✓ ${res.fuente.toUpperCase()}${extra ? ` · ${extra}` : ''}`;
+                            estadoEl.className = 'text-[11px] font-semibold text-emerald-700 mt-1';
+                        }
+                        if (!silencioso) Toast.success(`Datos completados (${res.fuente.toUpperCase()}).`);
+                    } else {
+                        if (estadoEl) {
+                            estadoEl.textContent = silencioso ? '' : (res.mensaje || 'Sin resultados.');
+                            estadoEl.className = 'text-[11px] text-amber-700 mt-1';
+                        }
+                        if (!silencioso) Toast.warning(res.mensaje || `No se encontraron datos para ese ${doc.length === 8 ? 'DNI' : 'RUC'}.`);
                     }
-                    if (!silencioso) Toast.success(`Datos completados (${res.fuente.toUpperCase()}).`);
-                } else {
-                    if (estadoEl) {
-                        estadoEl.textContent = silencioso ? '' : (res.mensaje || 'Sin resultados.');
-                        estadoEl.className = 'text-[11px] text-amber-700 mt-1';
-                    }
-                    if (!silencioso) Toast.warning(res.mensaje || 'No se encontraron datos para ese RUC.');
+                } catch {
+                    if (estadoEl) estadoEl.textContent = '';
+                    if (!silencioso) Toast.error('Error al consultar el documento.');
                 }
-            } catch {
-                if (estadoEl) estadoEl.textContent = '';
-                if (!silencioso) Toast.error('Error al consultar RUC.');
-            } finally {
-                if (btn) btn.disabled = false;
-            }
+            });
         };
 
         el('btn-buscar-prov-ruc')?.addEventListener('click', () => consultarRucProv(false));
         el('prov-ruc')?.addEventListener('input', e => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11);
             if (el('prov-ruc-estado')) el('prov-ruc-estado').textContent = '';
-            if (e.target.value.length === 11 && !(el('prov-razon')?.value || '').trim() && validarRucSunatCliente(e.target.value)) {
+            if ((e.target.value.length === 8 || e.target.value.length === 11) && !(el('prov-razon')?.value || '').trim() && esDocProvValido(e.target.value)) {
                 consultarRucProv(true);
             }
         });
@@ -247,8 +249,8 @@ window.ProveedoresModule = (() => {
             form.onsubmit = async (e) => {
                 e.preventDefault();
                 const ruc = el('prov-ruc').value.trim();
-                if (!validarRucSunatCliente(ruc)) {
-                    return Toast.error('RUC SUNAT inválido (11 dígitos, prefijo 10/15/16/17/20 y dígito verificador correcto).');
+                if (!esDocProvValido(ruc)) {
+                    return Toast.error('Documento inválido. Ingresa un DNI (8 dígitos) o un RUC SUNAT válido (11 dígitos).');
                 }
                 const cci = el('prov-cci').value.trim();
                 if (cci && !/^\d{20}$/.test(cci)) {
@@ -269,20 +271,19 @@ window.ProveedoresModule = (() => {
                 };
 
                 const btn = el('btn-prov-guardar');
-                btn.disabled = true;
-                try {
-                    const res = id
-                        ? await API.actualizarProveedor(id, payload)
-                        : await API.crearProveedor(payload);
-                    if (!res.ok) return Toast.error(res.mensaje || 'Error al guardar proveedor.');
-                    Toast.success(id ? 'Proveedor actualizado.' : 'Proveedor registrado en el catálogo.');
-                    resetForm();
-                    await cargar();
-                } catch {
-                    Toast.error('Error de conexión con el servidor.');
-                } finally {
-                    btn.disabled = false;
-                }
+                await window.conCarga(btn, 'Guardando...', async () => {
+                    try {
+                        const res = id
+                            ? await API.actualizarProveedor(id, payload)
+                            : await API.crearProveedor(payload);
+                        if (!res.ok) return Toast.error(res.mensaje || 'Error al guardar proveedor.');
+                        Toast.success(id ? 'Proveedor actualizado.' : 'Proveedor registrado en el catálogo.');
+                        resetForm();
+                        await cargar();
+                    } catch {
+                        Toast.error('Error de conexión con el servidor.');
+                    }
+                });
             };
         }
     }
