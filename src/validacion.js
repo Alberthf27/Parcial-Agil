@@ -60,7 +60,12 @@ function proveedor(body) {
 
     const telRaw = typeof body.telefono === 'string' ? body.telefono.trim() : '';
     if (telRaw) {
-        exigir(telRaw.length >= 6 && telRaw.length <= 30 && /^[\d +()\-]+$/.test(telRaw), 'Teléfono inválido.');
+        const soloDigTel = telRaw.replace(/\D/g, '');
+        exigir(
+            telRaw.length <= 30 && /^[\d +()\-]+$/.test(telRaw) &&
+            soloDigTel.length >= 7 && soloDigTel.length <= 15 && !/^0+$/.test(soloDigTel),
+            'Teléfono inválido. Ingresa un número real de 7 a 15 dígitos (ej. 988940558).'
+        );
     }
     const telefono = telRaw || null;
 
@@ -72,13 +77,15 @@ function proveedor(body) {
 
     const ctaRaw = typeof body.numero_cuenta === 'string' ? body.numero_cuenta.trim() : '';
     if (ctaRaw) {
-        exigir(ctaRaw.length >= 4 && ctaRaw.length <= 40 && /^[A-Za-z0-9\- ]+$/.test(ctaRaw), 'Número de cuenta inválido.');
+        const digCta = ctaRaw.replace(/\D/g, '');
+        exigir(ctaRaw.length <= 40 && /^[\d\- ]+$/.test(ctaRaw) && digCta.length >= 8 && digCta.length <= 24 && !/^0+$/.test(digCta),
+            'Número de cuenta inválido. Debe contener solo números o guiones (8 a 24 dígitos).');
     }
     const numero_cuenta = ctaRaw || null;
 
     const cciRaw = typeof body.cci === 'string' ? body.cci.replace(/[\s\-]/g, '').trim() : '';
     if (cciRaw) {
-        exigir(/^\d{20}$/.test(cciRaw), 'El CCI debe tener exactamente 20 dígitos numéricos.');
+        exigir(/^\d{20}$/.test(cciRaw) && !/^0+$/.test(cciRaw), 'El CCI debe tener exactamente 20 dígitos numéricos válidos.');
     }
     let cci = cciRaw || null;
 
@@ -90,6 +97,7 @@ function proveedor(body) {
 
     const TIPOS_METODO = new Set(['cuenta_bancaria', 'yape', 'plin', 'codigo_pago', 'otro']);
     const metodos_pago = [];
+    const vistos = new Set();
     if (Array.isArray(body.metodos_pago)) {
         exigir(body.metodos_pago.length <= 10, 'Puedes registrar hasta 10 métodos de pago por proveedor.');
         for (const m of body.metodos_pago) {
@@ -100,13 +108,46 @@ function proveedor(body) {
             const mCci = typeof m.cci === 'string' ? m.cci.replace(/[\s\-]/g, '').trim() : '';
             if (!entidad && !num && !mCci) continue;
             exigir(!/[<>]/.test(entidad) && !/[<>]/.test(num), 'Caracteres inválidos en método de pago.');
-            if (mCci) exigir(/^\d{20}$/.test(mCci), 'El CCI debe tener exactamente 20 dígitos numéricos.');
-            metodos_pago.push({
-                tipo,
-                banco: entidad || null,
-                numero: num || null,
-                cci: mCci || null
-            });
+
+            if (tipo === 'yape' || tipo === 'plin') {
+                const cel = num.replace(/\D/g, '');
+                exigir(/^9\d{8}$/.test(cel), `${tipo === 'yape' ? 'Yape' : 'Plin'} requiere un celular peruano válido de 9 dígitos (empieza con 9).`);
+                const clave = `${tipo}:${cel}`;
+                exigir(!vistos.has(clave), `El número de ${tipo === 'yape' ? 'Yape' : 'Plin'} ${cel} está repetido.`);
+                vistos.add(clave);
+                metodos_pago.push({ tipo, banco: null, numero: cel, cci: null });
+                continue;
+            }
+
+            if (tipo === 'cuenta_bancaria') {
+                exigir(entidad.length >= 2, 'Indica el nombre del banco en cada cuenta bancaria (ej. BCP, BBVA, Interbank).');
+                exigir(Boolean(num || mCci), `Ingresa el número de cuenta o CCI para ${entidad}.`);
+                if (num) {
+                    const dig = num.replace(/\D/g, '');
+                    exigir(/^[\d\- ]+$/.test(num) && dig.length >= 8 && dig.length <= 24 && !/^0+$/.test(dig),
+                        `Número de cuenta inválido en ${entidad} (usa solo dígitos o guiones, entre 8 y 24 dígitos).`);
+                }
+                if (mCci) {
+                    exigir(/^\d{20}$/.test(mCci) && !/^0+$/.test(mCci), `El CCI en ${entidad} debe tener exactamente 20 dígitos válidos.`);
+                }
+                const clave = `cta:${(num || mCci).replace(/\D/g, '')}`;
+                exigir(!vistos.has(clave), `La cuenta ${num || mCci} está repetida en este proveedor.`);
+                vistos.add(clave);
+                metodos_pago.push({ tipo, banco: entidad, numero: num || null, cci: mCci || null });
+                continue;
+            }
+
+            if (tipo === 'codigo_pago') {
+                exigir(num.length >= 3 && /^[A-Za-z0-9 ._\-/]+$/.test(num), 'Código de pago inválido (mínimo 3 caracteres alfanuméricos).');
+                const clave = `cod:${num.toUpperCase()}`;
+                exigir(!vistos.has(clave), `El código de pago ${num} está repetido.`);
+                vistos.add(clave);
+                metodos_pago.push({ tipo, banco: entidad || null, numero: num, cci: null });
+                continue;
+            }
+
+            if (mCci) exigir(/^\d{20}$/.test(mCci) && !/^0+$/.test(mCci), 'El CCI debe tener exactamente 20 dígitos numéricos válidos.');
+            metodos_pago.push({ tipo, banco: entidad || null, numero: num || null, cci: mCci || null });
         }
     }
 

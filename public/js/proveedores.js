@@ -218,10 +218,20 @@ window.ProveedoresModule = (() => {
             inpCci.classList.toggle('hidden', esBilletera || esCodigo);
             inpNum.classList.toggle('col-span-2', esBilletera);
             inpBanco.placeholder = esCodigo ? 'Servicio / Entidad' : 'BCP / BBVA / Interbank';
-            inpNum.placeholder = esBilletera ? 'N° Celular (9 dígitos)' : (esCodigo ? 'Código de pago' : 'N° Cuenta');
+            inpNum.placeholder = esBilletera ? 'Celular 9 dígitos (ej. 988940558)' : (esCodigo ? 'Código de pago' : 'N° Cuenta (solo dígitos/guiones)');
+            inpNum.maxLength = esBilletera ? 9 : 40;
+            inpNum.inputMode = esCodigo ? 'text' : 'numeric';
         };
         ajustarCampos();
         selTipo.onchange = ajustarCampos;
+        inpNum.addEventListener('input', e => {
+            const t = selTipo.value;
+            if (t === 'yape' || t === 'plin') {
+                e.target.value = e.target.value.replace(/\D/g, '').slice(0, 9);
+            } else if (t === 'cuenta_bancaria') {
+                e.target.value = e.target.value.replace(/[^\d\- ]/g, '').slice(0, 32);
+            }
+        });
         inpCci.addEventListener('input', e => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20);
         });
@@ -233,15 +243,51 @@ window.ProveedoresModule = (() => {
         const cont = el('prov-metodos-lista');
         if (!cont) return { metodos: [] };
         const metodos = [];
+        const vistos = new Set();
         for (const row of cont.querySelectorAll('.prov-metodo-row')) {
             const tipo = row.querySelector('.pm-tipo')?.value || 'cuenta_bancaria';
             const banco = (row.querySelector('.pm-banco')?.value || '').trim();
             const numero = (row.querySelector('.pm-numero')?.value || '').trim();
             const cci = (row.querySelector('.pm-cci')?.value || '').replace(/\D/g, '').trim();
             if (!banco && !numero && !cci) continue;
-            if (cci && !/^\d{20}$/.test(cci)) {
-                return { error: 'El CCI debe tener exactamente 20 dígitos numéricos.' };
+
+            if (tipo === 'yape' || tipo === 'plin') {
+                const cel = numero.replace(/\D/g, '');
+                if (!/^9\d{8}$/.test(cel)) {
+                    return { error: `${tipo === 'yape' ? 'Yape' : 'Plin'} requiere un celular peruano de 9 dígitos que empiece con 9.` };
+                }
+                const clave = `${tipo}:${cel}`;
+                if (vistos.has(clave)) return { error: `El número ${cel} está repetido.` };
+                vistos.add(clave);
+                metodos.push({ tipo, banco: '', numero: cel, cci: '' });
+                continue;
             }
+
+            if (tipo === 'cuenta_bancaria') {
+                if (banco.length < 2) return { error: 'Indica el nombre del banco (ej. BCP, BBVA, Interbank).' };
+                if (!numero && !cci) return { error: `Ingresa el N° de cuenta o CCI para ${banco}.` };
+                if (numero) {
+                    const dig = numero.replace(/\D/g, '');
+                    if (!/^[\d\- ]+$/.test(numero) || dig.length < 8 || dig.length > 24 || /^0+$/.test(dig)) {
+                        return { error: `N° de cuenta inválido en ${banco} (debe tener entre 8 y 24 dígitos).` };
+                    }
+                }
+                if (cci && (!/^\d{20}$/.test(cci) || /^0+$/.test(cci))) {
+                    return { error: `El CCI en ${banco} debe tener exactamente 20 dígitos válidos.` };
+                }
+                const clave = `cta:${(numero || cci).replace(/\D/g, '')}`;
+                if (vistos.has(clave)) return { error: `La cuenta ${numero || cci} está repetida.` };
+                vistos.add(clave);
+                metodos.push({ tipo, banco, numero, cci });
+                continue;
+            }
+
+            if (tipo === 'codigo_pago') {
+                if (numero.length < 3) return { error: 'El código de pago debe tener al menos 3 caracteres.' };
+                metodos.push({ tipo, banco, numero, cci: '' });
+                continue;
+            }
+
             metodos.push({ tipo, banco, numero, cci });
         }
         return { metodos };
