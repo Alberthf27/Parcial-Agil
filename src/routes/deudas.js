@@ -36,9 +36,7 @@ router.get('/correo',admin,ruta(async(req,res)=>{
 }));
 router.get('/smtp',admin,ruta(async(req,res)=>{
     const smtp = await reportes.obtenerSmtp();
-    const mask = smtp?.apiKey && smtp.apiKey.length >= 12
-        ? `${smtp.apiKey.slice(0, 8)}...${smtp.apiKey.slice(-4)}`
-        : (smtp?.apiKey ? '••••••' : '');
+    const mask = smtp?.apiKey ? '••••••' : '';
     res.json({
         disponible: Boolean(smtp),
         mode: smtp ? (smtp.mode || 'smtp') : null,
@@ -71,6 +69,11 @@ router.put('/smtp',admin,ruta(async(req,res)=>{
         exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destinatario.trim()), 'Correo destinatario por defecto inválido.');
     }
 
+    if (actual?.origen === 'env' && actual.apiKey) {
+        exigir(!apiKey && !pass,'Las credenciales de correo se administran en el servidor.');
+        if (destinatario?.trim()) await db.guardar('reporte:email',destinatario.trim());
+        return res.json({ok:true, disponible:true, mode:actual.mode});
+    }
     if (key) {
         exigir(key.length >= 16, 'API Key de correo demasiado corta (usa una clave válida de Brevo xkeysib-... o Resend re_...).');
         const mode = key.startsWith('re_') ? 'resend' : 'brevo';
@@ -79,7 +82,8 @@ router.put('/smtp',admin,ruta(async(req,res)=>{
         } else if (u) {
             exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u), 'El correo remitente no tiene un formato válido.');
         }
-        await db.guardar('smtp:config', { mode, apiKey: key, host: h, port: p, user: u, pass: pw, from: f });
+        const remitente = mode === 'resend' ? (u || 'onboarding@resend.dev') : f;
+        await db.guardar('smtp:config', { mode, apiKey: key, user: u, from: remitente });
         if (typeof destinatario === 'string' && destinatario.trim()) {
             await db.guardar('reporte:email', destinatario.trim());
         }
@@ -107,6 +111,10 @@ router.get('/anual',admin,ruta(async(req,res)=>{
 router.get('/mensual',admin,ruta(async(req,res)=>{
     const pdf = await reportes.mensual(req.query.mes);
     res.type('application/pdf').set('Content-Disposition','inline; filename="deudas-'+req.query.mes+'.pdf"').send(pdf);
+}));
+router.post('/probar-correo',admin,ruta(async(req,res)=>{
+    await reportes.enviarPrueba(req.body.destino);
+    res.json({ok:true});
 }));
 router.post('/enviar',admin,ruta(async(req,res)=>{
     const destinatario = await reportes.enviar(req.body.mes, req.body.destino);

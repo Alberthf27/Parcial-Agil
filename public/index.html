@@ -819,7 +819,7 @@
                             </div>
 
                             <form id="form-smtp-config" class="flex-1 flex flex-col gap-3 text-xs">
-                                <p class="text-slate-600">Para comprobar la entrega, envía un PDF desde Evolución anual y revisa el correo de destino.</p>
+                                <p id="smtp-ayuda" class="text-slate-600">Con Resend sin dominio propio, usa onboarding@resend.dev como remitente y tu correo de registro como destinatario.</p>
                                 <div class="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1.5">
                                     <label for="smtp-api-key" class="block font-semibold text-blue-950">API Key HTTPS — Brevo / Resend <span class="font-normal text-blue-700">(Recomendado en nube)</span></label>
                                     <input id="smtp-api-key" type="password" autocomplete="new-password" placeholder="xkeysib-... (Brevo gratis) o re_... (Resend)"
@@ -866,7 +866,9 @@
                                     </div>
                                 </div>
 
-                                <div class="flex justify-end pt-3 border-t border-slate-200 mt-auto">
+                                <p id="smtp-prueba-estado" role="status" class="text-slate-700">La prueba usa datos ficticios y el destinatario indicado.</p>
+                                <div class="flex flex-wrap gap-2 justify-end pt-3 border-t border-slate-200 mt-auto">
+                                    <button type="button" id="btn-probar-correo" class="rounded border border-blue-600 text-blue-800 font-semibold px-3 py-2">Enviar PDF de prueba</button>
                                     <button type="submit" id="btn-guardar-smtp" class="rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 text-xs">
                                         Guardar Configuración de Correo
                                     </button>
