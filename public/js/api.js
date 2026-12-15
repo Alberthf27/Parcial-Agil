@@ -156,5 +156,11 @@ const API = {
             body: JSON.stringify({ activo: Boolean(activo) })
         });
         return await res.json();
+    },
+
+    consultarDocumento: async (numero) => {
+        const limpio = String(numero || '').replace(/\D/g, '');
+        const res = await solicitar(`/api/proveedores/consultar/${limpio}`);
+        return await res.json();
     }
 };

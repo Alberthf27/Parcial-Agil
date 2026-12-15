@@ -235,10 +235,64 @@ window.AdminModules = (() => {
         }
     }
 
+    async function cargarConsultaDoc() {
+        const badge = el('consulta-doc-estado-badge');
+        try {
+            const cfg = await api('/api/proveedores/consulta-config');
+            if (badge) {
+                badge.textContent = cfg.disponible
+                    ? `Activo (${cfg.origen === 'web' ? 'Token web' : 'Servidor'})`
+                    : 'Solo búsqueda local';
+                badge.className = cfg.disponible
+                    ? 'text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800'
+                    : 'text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700';
+            }
+            const input = el('consulta-doc-token');
+            if (input) {
+                input.value = '';
+                input.placeholder = cfg.tokenMask
+                    ? `${cfg.tokenMask} (guardado — pega otro para reemplazar)`
+                    : 'Pega aquí tu token gratis de decolecta.com';
+            }
+            const btnReset = el('btn-limpiar-consulta-doc');
+            if (btnReset) btnReset.classList.toggle('hidden', cfg.origen !== 'web');
+        } catch {}
+    }
+
     let bound = false;
     function bindEvents() {
         if (bound) return;
         bound = true;
+
+        const formDoc = el('form-consulta-doc-config');
+        if (formDoc) {
+            formDoc.onsubmit = async (e) => {
+                e.preventDefault();
+                const btn = el('btn-guardar-consulta-doc');
+                btn.disabled = true;
+                try {
+                    await api('/api/proveedores/consulta-config', {
+                        token: el('consulta-doc-token').value.trim()
+                    }, 'PUT');
+                    Toast.success('Token SUNAT / RENIEC guardado y activo.');
+                    await cargarConsultaDoc();
+                } catch (err) {
+                    Toast.error(err.message);
+                } finally {
+                    btn.disabled = false;
+                }
+            };
+        }
+        el('btn-limpiar-consulta-doc')?.addEventListener('click', async () => {
+            if (!confirm('¿Quitar el token SUNAT/RENIEC guardado?')) return;
+            try {
+                await api('/api/proveedores/consulta-config', { limpiar: true }, 'PUT');
+                Toast.success('Token eliminado.');
+                await cargarConsultaDoc();
+            } catch (err) {
+                Toast.error(err.message);
+            }
+        });
 
         const buscadorAud = el('buscador-auditoria');
         if (buscadorAud) buscadorAud.addEventListener('input', e => renderAuditoria(e.target.value));
@@ -307,5 +361,5 @@ window.AdminModules = (() => {
         }
     }
 
-    return { bindEvents, cargarAuditoria, cargarUsuarios, cargarSmtp };
+    return { bindEvents, cargarAuditoria, cargarUsuarios, cargarSmtp, cargarConsultaDoc };
 })();

@@ -192,8 +192,51 @@ window.ProveedoresModule = (() => {
         el('filtro-estado-proveedores')?.addEventListener('change', renderTabla);
         el('btn-prov-cancelar')?.addEventListener('click', resetForm);
 
+        const consultarRucProv = async (silencioso = false) => {
+            const ruc = (el('prov-ruc')?.value || '').trim();
+            const estadoEl = el('prov-ruc-estado');
+            if (!validarRucSunatCliente(ruc)) {
+                if (!silencioso) Toast.warning('Ingresa un RUC SUNAT válido de 11 dígitos.');
+                return;
+            }
+            const btn = el('btn-buscar-prov-ruc');
+            if (btn) btn.disabled = true;
+            if (estadoEl) {
+                estadoEl.textContent = 'Consultando SUNAT...';
+                estadoEl.className = 'text-[11px] text-slate-500 mt-1';
+            }
+            try {
+                const res = await API.consultarDocumento(ruc);
+                if (res.ok && res.nombre) {
+                    if (el('prov-razon')) el('prov-razon').value = res.nombre;
+                    const extra = [res.estado, res.condicion].filter(Boolean).join(' · ');
+                    if (estadoEl) {
+                        estadoEl.textContent = `✓ ${res.fuente.toUpperCase()}${extra ? ` · ${extra}` : ''}`;
+                        estadoEl.className = 'text-[11px] font-semibold text-emerald-700 mt-1';
+                    }
+                    if (!silencioso) Toast.success(`Datos completados (${res.fuente.toUpperCase()}).`);
+                } else {
+                    if (estadoEl) {
+                        estadoEl.textContent = silencioso ? '' : (res.mensaje || 'Sin resultados.');
+                        estadoEl.className = 'text-[11px] text-amber-700 mt-1';
+                    }
+                    if (!silencioso) Toast.warning(res.mensaje || 'No se encontraron datos para ese RUC.');
+                }
+            } catch {
+                if (estadoEl) estadoEl.textContent = '';
+                if (!silencioso) Toast.error('Error al consultar RUC.');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        el('btn-buscar-prov-ruc')?.addEventListener('click', () => consultarRucProv(false));
         el('prov-ruc')?.addEventListener('input', e => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 11);
+            if (el('prov-ruc-estado')) el('prov-ruc-estado').textContent = '';
+            if (e.target.value.length === 11 && !(el('prov-razon')?.value || '').trim() && validarRucSunatCliente(e.target.value)) {
+                consultarRucProv(true);
+            }
         });
         el('prov-cci')?.addEventListener('input', e => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20);

@@ -488,3 +488,29 @@ test('Proceso 2: Generación de deudas recurrentes con fechas fin de mes y visib
     ]);
 });
 
+test('Consulta RUC/DNI local y configuración de token SUNAT/RENIEC', async () => {
+    // Asistente no puede configurar token
+    assert.equal((await api('proveedores/consulta-config', { token: 'sk_test_1234567890' }, asistente, 'PUT')).status, 403);
+
+    // Consulta local por RUC ya registrado en catálogo (17123456785)
+    const locRes = await api('proveedores/consultar/17123456785', null, asistente);
+    assert.equal(locRes.status, 200);
+    const locData = await locRes.json();
+    assert.equal(locData.fuente, 'catalogo');
+    assert.equal(locData.nombre, 'Proveedor Recurrente S.A.C.');
+
+    // RUC con dígito verificador inválido devuelve 400
+    assert.equal((await api('proveedores/consultar/17123456780', null, asistente)).status, 400);
+
+    // Gerente guarda y limpia token SUNAT/RENIEC sin exponer el valor completo
+    const saveTok = await api('proveedores/consulta-config', { token: 'sk_live_decolecta_987654321' }, gerente, 'PUT');
+    assert.equal(saveTok.status, 200);
+    const saveData = await saveTok.json();
+    assert.equal(saveData.disponible, true);
+    assert.match(saveData.tokenMask, /••••/);
+
+    const delTok = await api('proveedores/consulta-config', { limpiar: true }, gerente, 'PUT');
+    assert.equal(delTok.status, 200);
+    assert.equal((await delTok.json()).disponible, false);
+});
+

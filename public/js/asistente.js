@@ -413,15 +413,67 @@ window.AsistenteModule = {
         if (inputMonto) inputMonto.addEventListener('input', actualizarPreviewRecurrente);
         if (inputVencimiento) inputVencimiento.addEventListener('change', actualizarPreviewRecurrente);
 
+        const consultarDocCrear = async (silencioso = false) => {
+            const num = (document.getElementById('crear-ruc')?.value || '').replace(/\D/g, '');
+            const estadoEl = document.getElementById('crear-ruc-estado');
+            if (num.length !== 8 && num.length !== 11) {
+                if (!silencioso) window.Toast.warning('Ingresa 8 dígitos (DNI) u 11 dígitos (RUC) para buscar.');
+                return;
+            }
+            const btn = document.getElementById('btn-buscar-crear-ruc');
+            if (btn) btn.disabled = true;
+            if (estadoEl) {
+                estadoEl.textContent = num.length === 11 ? 'Consultando SUNAT...' : 'Consultando RENIEC...';
+                estadoEl.className = 'text-[10px] text-slate-500 mt-0.5';
+            }
+            try {
+                const res = await API.consultarDocumento(num);
+                if (res.ok && res.nombre) {
+                    document.getElementById('crear-beneficiario').value = res.nombre;
+                    if (res.proveedor_id && selectProv) {
+                        selectProv.value = String(res.proveedor_id);
+                    }
+                    avisoProveedor('crear');
+                    const extra = [res.estado, res.condicion].filter(Boolean).join(' · ');
+                    if (estadoEl) {
+                        estadoEl.textContent = `✓ ${res.fuente.toUpperCase()}${extra ? ` · ${extra}` : ''}`;
+                        estadoEl.className = 'text-[10px] font-semibold text-emerald-700 mt-0.5';
+                    }
+                    if (!silencioso) window.Toast.success(`Completado (${res.fuente.toUpperCase()}).`);
+                } else {
+                    if (estadoEl) {
+                        estadoEl.textContent = silencioso ? '' : (res.mensaje || 'Sin resultados.');
+                        estadoEl.className = 'text-[10px] text-amber-700 mt-0.5';
+                    }
+                    if (!silencioso) window.Toast.warning(res.mensaje || 'No se encontraron datos.');
+                }
+            } catch {
+                if (estadoEl) estadoEl.textContent = '';
+                if (!silencioso) window.Toast.error('Error al consultar documento.');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        const btnBuscarCrearRuc = document.getElementById('btn-buscar-crear-ruc');
+        if (btnBuscarCrearRuc) btnBuscarCrearRuc.onclick = () => consultarDocCrear(false);
+
         selectorTipo.onchange = () => mostrarIdentidad('crear', selectorTipo.value);
         for (const modo of ['crear','editar']) {
             for (const campo of ['ruc','beneficiario']) {
                 document.getElementById(modo + '-' + campo).addEventListener('input', () => {
                     avisoProveedor(modo);
-                    if (modo === 'crear' && campo === 'ruc' && selectProv && selectProv.value) {
-                        const prov = proveedoresActivosCrear.find(p => String(p.id) === selectProv.value);
-                        if (!prov || prov.ruc !== document.getElementById('crear-ruc').value.trim()) {
-                            selectProv.value = '';
+                    if (modo === 'crear' && campo === 'ruc') {
+                        const rucVal = document.getElementById('crear-ruc').value.trim();
+                        const estEl = document.getElementById('crear-ruc-estado');
+                        if (estEl) estEl.textContent = '';
+                        if (selectProv && selectProv.value) {
+                            const prov = proveedoresActivosCrear.find(p => String(p.id) === selectProv.value);
+                            if (!prov || prov.ruc !== rucVal) selectProv.value = '';
+                        }
+                        const benefVacio = !document.getElementById('crear-beneficiario').value.trim();
+                        if (benefVacio && (rucVal.length === 8 || rucVal.length === 11)) {
+                            consultarDocCrear(true);
                         }
                     }
                 });

@@ -173,6 +173,7 @@ function renderAppView() {
         } else if (target === 'config') {
             if (window.PagoMP?.cargarAjustes) window.PagoMP.cargarAjustes();
             if (window.AdminModules?.cargarSmtp) window.AdminModules.cargarSmtp();
+            if (window.AdminModules?.cargarConsultaDoc) window.AdminModules.cargarConsultaDoc();
         } else if (target === 'auditoria' && window.AdminModules?.cargarAuditoria) {
             window.AdminModules.cargarAuditoria();
         } else if (target === 'usuarios' && window.AdminModules?.cargarUsuarios) {

@@ -629,8 +629,14 @@
                                 <input type="hidden" id="prov-form-id">
                                 <div>
                                     <label class="block font-semibold text-slate-700 mb-1">RUC (11 dígitos SUNAT) *</label>
-                                    <input id="prov-ruc" type="text" required maxlength="11" inputmode="numeric" placeholder="20100047218"
-                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    <div class="flex gap-1.5">
+                                        <input id="prov-ruc" type="text" required maxlength="11" inputmode="numeric" placeholder="20100047218"
+                                            class="flex-1 px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                        <button type="button" id="btn-buscar-prov-ruc" class="px-3 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">
+                                            Buscar SUNAT
+                                        </button>
+                                    </div>
+                                    <p id="prov-ruc-estado" class="text-[11px] text-slate-500 mt-1"></p>
                                 </div>
                                 <div>
                                     <label class="block font-semibold text-slate-700 mb-1">Razón social *</label>
@@ -897,6 +903,30 @@
                             </form>
                         </div>
                     </div>
+
+                    <!-- Card Consulta SUNAT / RENIEC (Decolecta) -->
+                    <div class="bento-card p-5 space-y-3 max-w-6xl">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="search-check" class="w-4.5 h-4.5 text-indigo-600"></i>
+                                <h2 class="font-bold text-sm text-slate-900">Autocompletado SUNAT (RUC) y RENIEC (DNI)</h2>
+                            </div>
+                            <span id="consulta-doc-estado-badge" class="text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 text-slate-700">Verificando...</span>
+                        </div>
+                        <form id="form-consulta-doc-config" class="flex flex-wrap items-end gap-2.5 text-xs">
+                            <div class="flex-1 min-w-[260px]">
+                                <label class="block font-semibold text-slate-700 mb-1">Token de API (gratis en <a href="https://decolecta.com" target="_blank" rel="noopener" class="text-blue-600 underline">decolecta.com</a>)</label>
+                                <input id="consulta-doc-token" type="password" autocomplete="new-password" required placeholder="Pega aquí tu token gratis de decolecta.com"
+                                    class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                            </div>
+                            <button type="button" id="btn-limpiar-consulta-doc" class="hidden px-3 py-2 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                Quitar token
+                            </button>
+                            <button type="submit" id="btn-guardar-consulta-doc" class="rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 text-xs">
+                                Guardar Token
+                            </button>
+                        </form>
+                    </div>
                 </section>
 
                 <!-- ========================================== -->
@@ -1102,8 +1132,15 @@
                     </div>
                     <div>
                         <label class="block text-[10px] font-bold uppercase text-slate-600 mb-0.5">RUC / DNI *</label>
-                        <input type="text" id="crear-ruc" required placeholder="11 u 8 dígitos" maxlength="11" inputmode="numeric"
-                            class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers placeholder-slate-400 focus:border-blue-600 focus:outline-none">
+                        <div class="flex gap-1">
+                            <input type="text" id="crear-ruc" required placeholder="11 u 8 dígitos" maxlength="11" inputmode="numeric"
+                                class="flex-1 min-w-0 px-2 py-1 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers placeholder-slate-400 focus:border-blue-600 focus:outline-none">
+                            <button type="button" id="btn-buscar-crear-ruc" title="Autocompletar desde SUNAT / RENIEC"
+                                class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-semibold shrink-0">
+                                Buscar
+                            </button>
+                        </div>
+                        <p id="crear-ruc-estado" class="text-[10px] text-slate-500 mt-0.5"></p>
                     </div>
                 </div>
 
