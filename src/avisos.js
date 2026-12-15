@@ -74,9 +74,13 @@ async function notificarHoy(detalle, enviarPush = enviarNotificacion) {
     const cantidad = await contarVencenHoy(hoy);
     if (!cantidad) return 0;
     for (const [k,sub] of dispositivos) {
-        await db.guardar('aviso:'+k+':'+hoy,true,true);
+        const marca = 'aviso:'+k+':'+hoy;
+        await db.guardar(marca,true,true);
         await enviarPushConVapid(k,sub,hoy,cantidad,enviarPush,detalle)
-            .catch(()=>console.warn('No se pudo entregar un aviso de vencimiento.'));
+            .catch(async () => {
+                await db.guardar(marca,null);
+                console.warn('No se pudo entregar un aviso de vencimiento.');
+            });
     }
     return dispositivos.length;
 }
@@ -97,7 +101,7 @@ async function revisar(enviarPush = enviarNotificacion) {
             await avisar(k,sub,hoy,cantidad,enviarPush).catch(()=>console.warn('No se pudo entregar un aviso de vencimiento.'));
         }
     }
-    if (correoListo() && process.env.REPORTE_AUTOMATICO==='true') {
+    if (process.env.REPORTE_AUTOMATICO==='true' && await correoListo()) {
         const mes = mesRelativo(hoy.slice(0,7),-1);
         await unaVez('correo:'+mes,()=>enviar(mes));
     }

@@ -236,7 +236,7 @@ async function pagarOrden({
             payment_id: pago.id || data.id,
             status,
             status_detail: statusDetail || 'accredited',
-            amount: Number(pago.amount || data.total_amount || total),
+            amount: Number(pago.amount ?? data.total_amount),
             payment_method_id: pmResp.id || paymentMethod.id,
             payment_type_id: pmResp.type || paymentMethod.type,
             last_four_digits: pmResp.last_four_digits || pago.card?.last_four_digits || lastFour || null,
@@ -244,6 +244,8 @@ async function pagarOrden({
         };
         return {
             aprobado: true,
+            externalReference: data.external_reference ?? referencia,
+            currency: pago.currency_id ?? data.currency_id,
             orderId: confirmacion.order_id,
             paymentId: confirmacion.payment_id,
             statusDetail: confirmacion.status_detail,
@@ -277,6 +279,7 @@ function normalizarPagoAprobado(p, fallbackOrderId = null) {
     return {
         aprobado: true,
         reconciliado: true,
+        currency: p.currency_id,
         externalReference: p.external_reference || null,
         orderId: confirmacion.order_id,
         paymentId: confirmacion.payment_id,

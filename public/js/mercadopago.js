@@ -14,6 +14,8 @@ window.PagoMP = (() => {
     let mpSdk = null;
     let cardBrickController = null;
     let saveCardBrickController = null;
+    let consulta = 0;
+    let guardando = false;
     let itemActual = null;
 
     async function api(ruta, datos, method = 'GET') {
@@ -21,9 +23,13 @@ window.PagoMP = (() => {
             method,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(datos)
-        } : { method });
+        } : { method, cache: 'no-store' });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.mensaje || 'Error al comunicarse con Mercado Pago.');
+        if (!res.ok || json.ok === false) throw new Error(json.mensaje || 'Error al comunicarse con Mercado Pago.');
+        if (ruta === 'config' && method === 'GET' &&
+            (!Array.isArray(json.medios) || !(json.tarjetaGuardada === null || json.tarjetaGuardada?.cardId))) {
+            throw new Error('Respuesta de configuración incompleta.');
+        }
         return json;
     }
 
@@ -62,11 +68,20 @@ window.PagoMP = (() => {
     }
 
     async function iniciar() {
+        const turno = ++consulta;
         try {
-            configActual = await api('config');
+            const config = await api('config');
+            if (turno === consulta) configActual = config;
         } catch {
             // Silencioso si no hay sesión o red
         }
+    }
+
+    function estadoTarjeta(texto, detalle, color = 'text-slate-600') {
+        const estado = el('estado-tarjeta');
+        estado.textContent = texto;
+        estado.className = 'text-xs font-semibold ' + color;
+        el('detalle-estado').textContent = detalle;
     }
 
     async function desmontarSaveBrick() {
@@ -87,18 +102,22 @@ window.PagoMP = (() => {
 
         const sdk = obtenerSdk();
         if (!sdk) {
+            if (configActual.publicKey) {
+                cont.textContent = 'No cargó Mercado Pago. Revisa la conexión y vuelve a abrir el formulario.';
+                return;
+            }
             cont.innerHTML = '<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">Configura primero tus credenciales de Mercado Pago (Public Key y Access Token) para poder tokenizar tu tarjeta corporativa.</p>';
             return;
         }
 
         cont.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">Cargando formulario seguro PCI-DSS de Mercado Pago...</p>';
         const bricksBuilder = sdk.bricks();
-        const emailDefault = configActual.correoPagador || 'pagos@castillorobles.pe';
+        const emailDefault = configActual.correoPagador || '';
 
         saveCardBrickController = await bricksBuilder.create('cardPayment', 'mp-save-card-brick-container', {
             initialization: {
                 amount: 1,
-                payer: { email: emailDefault }
+                payer: emailDefault ? { email: emailDefault } : {}
             },
             customization: {
                 paymentMethods: { maxInstallments: 1 },
@@ -113,25 +132,33 @@ window.PagoMP = (() => {
                     const p = cont.querySelector('p');
                     if (p) p.remove();
                 },
-                onSubmit: (formData, additionalData) => {
+                onSubmit: async (formData, additionalData) => {
+                    if (guardando) return;
+                    guardando = true;
+                    el('btn-cancelar-reemplazo').disabled = true;
+                    estadoTarjeta('Guardando…', 'Espera la confirmación antes de salir.');
                     if (aviso) aviso.textContent = 'Tokenizando y guardando tarjeta en Mercado Pago...';
                     const emailFinal = (el('tarjeta-email-input')?.value || '').trim() ||
                         formData?.payer?.email || emailDefault;
-                    return api('tarjeta-guardada', {
-                        token: formData.token,
-                        email: emailFinal,
-                        paymentMethodId: formData.payment_method_id,
-                        paymentTypeId: additionalData?.paymentTypeId || 'credit_card',
-                        cardholderName: additionalData?.cardholderName || ''
-                    }, 'POST').then(async () => {
-                        if (aviso) aviso.textContent = '';
-                        Toast.success('Tarjeta corporativa tokenizada y guardada de forma segura.');
-                        await desmontarSaveBrick();
-                        await cargarAjustes();
-                    }).catch((err) => {
+                    try {
+                        const respuesta = await api('tarjeta-guardada', {
+                            token: formData.token,
+                            email: emailFinal,
+                            paymentMethodId: formData.payment_method_id,
+                            paymentTypeId: additionalData?.paymentTypeId || 'credit_card',
+                            cardholderName: additionalData?.cardholderName || ''
+                        }, 'POST');
+                        if (!respuesta.tarjeta?.cardId) throw new Error('Falta la confirmación del servidor.');
+                        await cargarAjustes(respuesta.tarjeta.cardId);
+                    } catch (err) {
+                        el('verificar').classList.remove('hidden');
+                        estadoTarjeta('Sin confirmar', 'Verifica el estado antes de volver a ingresar la tarjeta.', 'text-rose-700');
                         if (aviso) aviso.textContent = err.message || 'No se pudo guardar la tarjeta.';
                         throw err;
-                    });
+                    } finally {
+                        guardando = false;
+                        el('btn-cancelar-reemplazo').disabled = false;
+                    }
                 },
                 onError: (err) => {
                     if (aviso) aviso.textContent = err?.message || 'Revisa los datos de la tarjeta.';
@@ -151,6 +178,20 @@ window.PagoMP = (() => {
         const mostrarGuardada = Boolean(tarjeta) && !forzarFormulario;
         const mostrarVacia = !tarjeta && !forzarFormulario;
         const mostrarForm = Boolean(forzarFormulario);
+        const terminacion = tarjeta?.lastFour ? ' •••• ' + tarjeta.lastFour : '';
+        el('verificar').classList.toggle('hidden', mostrarForm);
+        if (mostrarForm) {
+            estadoTarjeta('Sin guardar', tarjeta
+                ? 'La tarjeta' + terminacion + ' sigue registrada hasta confirmar el reemplazo.'
+                : 'Completa el formulario y pulsa Guardar tarjeta corporativa.');
+        } else if (tarjeta) {
+            estadoTarjeta('Guardada' + terminacion, (configActual.sandbox ? 'Modo de prueba. ' : '') +
+                (configActual.habilitado ? 'Registro confirmado por el servidor. El código de seguridad no se guarda.' : 'Falta configurar Mercado Pago para usarla.'), 'text-emerald-800');
+        } else {
+            estadoTarjeta('Sin tarjeta', configActual.habilitado
+                ? 'El servidor no tiene una tarjeta registrada.'
+                : 'Primero configura Mercado Pago y pulsa Guardar Pasarela. Luego registra tu tarjeta aquí.');
+        }
 
         vistaGuardada.classList.toggle('hidden', !mostrarGuardada);
         if (vistaVacia) vistaVacia.classList.toggle('hidden', !mostrarVacia);
@@ -163,14 +204,19 @@ window.PagoMP = (() => {
 
         const btnIniciar = el('btn-iniciar-registro');
         if (btnIniciar) {
-            btnIniciar.onclick = () => renderBloqueTarjetaAdmin(tarjeta, true);
+            btnIniciar.textContent = configActual.habilitado ? 'Registrar tarjeta corporativa' : 'Configurar Mercado Pago';
+            btnIniciar.onclick = () => {
+                if (configActual.habilitado) return renderBloqueTarjetaAdmin(tarjeta, true);
+                el('form-ajustes').closest('details').open = true;
+                el('admin-public-key').focus();
+            };
         }
 
         const btnCancelarReemplazo = el('btn-cancelar-reemplazo');
         if (btnCancelarReemplazo) {
             btnCancelarReemplazo.onclick = async () => {
                 await desmontarSaveBrick();
-                renderBloqueTarjetaAdmin(tarjeta, false);
+                await cargarAjustes();
             };
         }
 
@@ -223,18 +269,34 @@ window.PagoMP = (() => {
                 };
             }
         } else if (mostrarForm) {
-            renderSaveCardBrick();
+            renderSaveCardBrick().catch(() => {
+                aviso.textContent = 'No se pudo iniciar el formulario. Cancela y vuelve a intentarlo.';
+            });
         } else {
             desmontarSaveBrick();
         }
         if (window.lucide) window.lucide.createIcons();
     }
 
-    async function cargarAjustes() {
-        renderBloqueTarjetaAdmin(configActual.tarjetaGuardada || null, false);
+    async function cargarAjustes(idEsperado = null) {
+        if (guardando && !idEsperado) return;
+        const turno = ++consulta;
+        const verificar = el('verificar');
+        verificar.onclick = () => cargarAjustes();
+        verificar.disabled = true;
+        verificar.classList.remove('hidden');
+        for (const vista of ['guardada', 'empty', 'form']) el('tarjeta-' + vista + '-view').classList.add('hidden');
+        estadoTarjeta('Consultando…', 'Verificando el registro en el servidor.');
         try {
-            configActual = await api('config');
+            const config = await api('config');
+            if (turno !== consulta) return;
+            if (idEsperado && config.tarjetaGuardada?.cardId !== idEsperado) {
+                throw new Error('El registro leído no coincide con la tarjeta enviada.');
+            }
+            if (config.publicKey !== configActual.publicKey) mpSdk = null;
+            configActual = config;
             renderBloqueTarjetaAdmin(configActual.tarjetaGuardada || null, false);
+            if (idEsperado) Toast.success('Tarjeta guardada y confirmada por el servidor.');
             const estadoCreds = el('creds-estado');
             if (estadoCreds) {
                 const origenTxt = configActual.origen === 'web' ? 'Web' : 'Servidor';
@@ -288,6 +350,10 @@ window.PagoMP = (() => {
 
                 form.onsubmit = async (e) => {
                     e.preventDefault();
+                    if (!el('tarjeta-form-view').classList.contains('hidden') && configActual.habilitado) {
+                        el('ajustes-aviso').textContent = 'Guardar Pasarela solo actualiza las claves y preferencias. Primero guarda la tarjeta en su formulario o cancela el registro.';
+                        return;
+                    }
                     const medios = chkTarjeta && chkTarjeta.checked ? ['tarjeta'] : [];
                     const btn = form.querySelector('button[type="submit"]');
                     btn.disabled = true;
@@ -316,7 +382,11 @@ window.PagoMP = (() => {
                 };
             }
         } catch (err) {
+            if (turno !== consulta) return;
+            estadoTarjeta('Sin confirmar', 'No se pudo verificar la tarjeta. Pulsa Verificar estado antes de registrarla otra vez.', 'text-rose-700');
             Toast.error(err.message);
+        } finally {
+            if (turno === consulta) verificar.disabled = false;
         }
     }
 

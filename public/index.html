@@ -736,10 +736,11 @@
                                     <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
                                     <h2 class="font-bold text-sm text-slate-900 truncate">Tarjeta Corporativa</h2>
                                 </div>
-                                <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0">
-                                    <i data-lucide="lock" class="w-3 h-3"></i>
-                                    <span>Tokenizada PCI-DSS</span>
-                                </span>
+                                <span id="mp-estado-tarjeta" role="status" class="text-xs font-semibold">Consultando…</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 text-xs">
+                                <p id="mp-detalle-estado" aria-live="polite" class="text-slate-600"></p>
+                                <button type="button" id="mp-verificar" class="shrink-0 rounded border px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Verificar estado</button>
                             </div>
 
                             <!-- Vista cuando hay tarjeta guardada -->
@@ -818,6 +819,7 @@
                             </div>
 
                             <form id="form-smtp-config" class="flex-1 flex flex-col gap-3 text-xs">
+                                <p class="text-slate-600">Para comprobar la entrega, envía un PDF desde Evolución anual y revisa el correo de destino.</p>
                                 <div class="p-3 rounded-lg bg-blue-50/70 border border-blue-200 space-y-1.5">
                                     <label for="smtp-api-key" class="block font-semibold text-blue-950">API Key HTTPS — Brevo / Resend <span class="font-normal text-blue-700">(Recomendado en nube)</span></label>
                                     <input id="smtp-api-key" type="password" autocomplete="new-password" placeholder="xkeysib-... (Brevo gratis) o re_... (Resend)"
@@ -1831,6 +1833,7 @@
 
         <!-- Datos del proveedor registrado -->
         <div id="mp-orden-proveedor-info" class="p-3 rounded-lg bg-slate-50 border border-slate-200 mb-3 text-xs"></div>
+        <p class="mb-3 text-xs text-amber-900 bg-amber-50 p-3 rounded-lg">El cobro llega a la cuenta de Mercado Pago configurada. El CCI del proveedor es solo informativo. Si la cuenta pertenece a otro comercio, usa el pago con voucher.</p>
 
         <div class="flex items-center justify-between p-3 rounded-lg bg-emerald-50 border border-emerald-200 mb-4 text-xs">
             <span class="font-semibold text-emerald-900">Importe total</span>

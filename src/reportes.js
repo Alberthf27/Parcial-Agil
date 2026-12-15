@@ -148,8 +148,8 @@ async function correoGuardado() {
     return (process.env.REPORTE_EMAIL || '').trim();
 }
 
-function correoListo() {
-    return smtpListo() && Boolean(process.env.REPORTE_EMAIL);
+async function correoListo() {
+    return await smtpListoAsync() && Boolean(await correoGuardado());
 }
 
 async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes, content }) {
@@ -211,9 +211,6 @@ async function enviar(mes, destino) {
     exigir(smtp,'Falta configurar el correo (puedes hacerlo en el módulo Configuración).',503);
     const correoDestino = typeof destino === 'string' && destino.trim() ? destino.trim() : await correoGuardado();
     exigir(correoDestino && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino),'Ingresa un correo destinatario válido para recibir el reporte PDF.',400);
-    if (typeof destino === 'string' && destino.trim()) {
-        await db.guardar('reporte:email', correoDestino);
-    }
     const content = await mensual(mes);
     if (smtp.apiKey) {
         await enviarPorHttpsApi({ ...smtp, correoDestino, mes, content });
@@ -241,7 +238,7 @@ async function enviar(mes, destino) {
         exigir(entrega.accepted.length && !entrega.rejected.length,'El servidor de correo rechazó el envío.',502);
     } catch (err) {
         if (/ETIMEDOUT|ECONNREFUSED|ESOCKET|Greeting never received|timeout/i.test(String(err?.code || err?.message || ''))) {
-            exigir(false, 'Puerto SMTP bloqueado por el servidor (Render Free bloquea puertos 465/587). Configura una API Key HTTPS gratis de Brevo o Resend en Configuración.', 504);
+            exigir(false, 'No se pudo conectar por SMTP. Revisa el servidor y el puerto. Si tu alojamiento bloquea SMTP, configura Brevo o Resend por HTTPS.', 504);
         }
         throw err;
     }

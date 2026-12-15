@@ -212,7 +212,7 @@ function initLocalDb() {
         changed = true;
     }
 
-    if (!db.obligaciones || db.obligaciones.length === 0) {
+    if (process.env.DB_SEED_SAMPLES !== 'false' && (!db.obligaciones || db.obligaciones.length === 0)) {
         const seed = getSampleObligaciones();
         db.obligaciones = seed.map((item, idx) => ({
             id: idx + 1,

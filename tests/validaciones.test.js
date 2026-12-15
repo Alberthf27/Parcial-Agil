@@ -267,10 +267,22 @@ test('Una entrega por dispositivo y día y un PDF por mes con transportes de pru
         assert.equal(envioCustom.status,200);
         assert.equal((await envioCustom.json()).destinatario,'profe@universidad.edu.pe');
         const cfgCorreo = await (await api('deudas/correo',null,gerente)).json();
-        assert.equal(cfgCorreo.destinatario,'profe@universidad.edu.pe');
+        assert.equal(cfgCorreo.destinatario,'test@example.org', 'El envío puntual no cambia el destinatario automático');
+        process.env.SMTP_HOST='';
+        process.env.REPORTE_EMAIL='';
+        await db.guardar('smtp:config',{host:'smtp.example.org',port:587,user:'test@example.org',pass:'simulado',from:'test@example.org'});
+        await db.guardar('reporte:email','test@example.org');
+        assert.equal(await require('../src/reportes').correoListo(),true);
+        await avisos.notificarHoy('Prueba de fallo',async()=>{throw new Error('sin conexión');});
+        await avisos.revisar(enviarPush);
+        assert.equal(entregas.length,4);
+        await avisos.revisar(enviarPush);
+        assert.equal(entregas.length,4);
         assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,200);
         assert.deepEqual(await db.preferencias('push:'),{});
     } finally {
+        await db.guardar('smtp:config',null);
+        await db.guardar('reporte:email',null);
         process.env.SMTP_HOST='';
         process.env.REPORTE_AUTOMATICO='false';
     }

@@ -220,7 +220,7 @@ window.AdminModules = (() => {
                 const modoTxt = cfg.mode === 'brevo' ? 'API Brevo (443)'
                     : cfg.mode === 'resend' ? 'API Resend (443)'
                     : `SMTP (${cfg.origen === 'web' ? 'Web' : 'Servidor'})`;
-                estado.textContent = cfg.disponible ? `Activo · ${modoTxt}` : 'Sin configurar';
+                estado.textContent = cfg.disponible ? `Configurado · ${modoTxt}` : 'Sin configurar';
                 estado.className = cfg.disponible
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 whitespace-nowrap shrink-0';
@@ -241,7 +241,7 @@ window.AdminModules = (() => {
             if (el('smtp-from')) el('smtp-from').value = cfg.from || '';
             if (el('smtp-destinatario')) el('smtp-destinatario').value = cfg.destinatario || '';
         } catch (err) {
-            if (estado) estado.textContent = 'Sin configurar';
+            if (estado) estado.textContent = 'No se pudo verificar';
         }
     }
 
@@ -347,7 +347,7 @@ window.AdminModules = (() => {
                 const btn = el('btn-guardar-smtp');
                 await window.conCarga(btn, 'Guardando...', async () => {
                     try {
-                        const res = await api('/api/deudas/smtp', {
+                        await api('/api/deudas/smtp', {
                             apiKey: el('smtp-api-key') ? el('smtp-api-key').value.trim() : '',
                             host: el('smtp-host').value.trim(),
                             port: Number(el('smtp-port').value) || 587,
@@ -356,9 +356,7 @@ window.AdminModules = (() => {
                             from: el('smtp-from').value.trim(),
                             destinatario: el('smtp-destinatario').value.trim()
                         }, 'PUT');
-                        Toast.success(res.mode && res.mode !== 'smtp'
-                            ? `Correo por API ${res.mode.toUpperCase()} (HTTPS) activado.`
-                            : 'Correo SMTP guardado y activado.');
+                        Toast.success('Configuración guardada. Envía un PDF para comprobar la recepción.');
                         await cargarSmtp();
                         if (window.Deudas && typeof Deudas.actualizarEstadoCorreo === 'function') {
                             Deudas.actualizarEstadoCorreo();

@@ -63,7 +63,7 @@ window.ImportadorExcel = (() => {
         }
         let s = String(val ?? '').trim();
         if (!s || /^[-—–]+$/.test(s)) return 0;
-        const esNeg = /^\(.*\)$/.test(s) || s.startsWith('-');
+        const esNeg = /[-−(]/.test(s);
         s = s.replace(/[^\d.,]/g, '');
         if (!s) return 0;
         const lastComma = s.lastIndexOf(',');
@@ -295,13 +295,14 @@ window.ImportadorExcel = (() => {
             if (/(concepto|descripcion|detalle|glosa|item|deuda|prestamo|obligacion)/.test(t)) asignar(h.idx, 'descripcion');
             else if (/(beneficiario|proveedor|acreedor|entidad|banco|empresa|razon|cliente|nombre)/.test(t)) asignar(h.idx, 'beneficiario');
             else if (/(ruc|dni|documento|identidad)/.test(t)) asignar(h.idx, 'ruc');
-            else if (/(vencimiento|vence|fecha_pago|f\.?\s*venc|fecha)/.test(t)) asignar(h.idx, 'vencimiento');
             else if (/(emision|emitido|creacion)/.test(t)) asignar(h.idx, 'emision');
-            else if (/(monto|importe|cuota|valor|pago|total|saldo|capital)/.test(t) && !/nro|num|cant/.test(t)) asignar(h.idx, 'monto');
+            else if (/(vencimiento|vence|fecha_pago|f\.?\s*venc|fecha)/.test(t)) asignar(h.idx, 'vencimiento');
+            else if (/(monto|importe|valor|pago|total|saldo|capital)/.test(t) && !/nro|num|cant/.test(t)) asignar(h.idx, 'monto');
+            else if (/cuota/.test(t)) asignar(h.idx, 'cuota_info');
             else if (/(categoria|tipo|rubro)/.test(t)) asignar(h.idx, 'categoria');
             else if (/(serie)/.test(t)) asignar(h.idx, 'serie');
             else if (/(numero|nro|correlativo)/.test(t)) asignar(h.idx, 'numero');
-            else if (/(cuota|periodo|mes)/.test(t)) asignar(h.idx, 'cuota_info');
+            else if (/(periodo|mes)/.test(t)) asignar(h.idx, 'cuota_info');
         }
         if (!usados.has('descripcion') && headers.length) mapeoLista[0] = 'descripcion';
 

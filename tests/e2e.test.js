@@ -214,14 +214,13 @@ async function runTestSuite() {
 
   await test('DEUDAS: gráfico, detalle por mes y PDF del gerente', async () => {
     await page.click('#ver-anual');
-    await page.waitForSelector('#anual[open]');
+    await page.waitForSelector('#module-anual #barras button:nth-child(12)');
     const botones = page.locator('#barras button');
     assert.equal(await botones.count(),12);
     await botones.first().click();
     assert.equal(await botones.first().getAttribute('aria-pressed'),'true');
     assert((await page.textContent('#mes-detalle')).includes((await botones.first().getAttribute('aria-label')).slice(0,7)));
-    await page.click('#anual form button');
-    const pdf = await page.request.get(new URL(await page.getAttribute('#abrir-pdf','href'),BASE_URL).href);
+    const pdf = await page.request.get(new URL(await page.getAttribute('#pdf-detalle','href'),BASE_URL).href);
     assert(pdf.ok() && (await pdf.body()).toString('ascii',0,5)==='%PDF-');
   });
 

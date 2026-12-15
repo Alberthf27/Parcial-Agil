@@ -1,0 +1,91 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+test('Configuración conserva la tarjeta y distingue fallos de lectura de una tarjeta ausente', async t => {
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'config-test-'));
+    t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+    Object.assign(process.env, {
+        DATABASE_URL:'', LOCAL_DB_PATH:path.join(dir,'test.json'), DB_SEED_SAMPLES:'false',
+        REPORTE_AUTOMATICO:'false'
+    });
+    const mp = require('../src/mercadopago');
+    t.mock.method(mp, 'credencialesEfectivas', () => ({publicKey:'TEST-demo', accessToken:'TEST-demo'}));
+    t.mock.method(mp, 'obtenerOCrearCustomer', async () => ({id:'demo'}));
+    t.mock.method(mp, 'guardarTarjetaCustomer', async () => ({
+        cardId:'demo-id', lastFour:'0604', brand:'Visa', paymentMethodId:'visa', paymentTypeId:'debit_card'
+    }));
+    const db = require('../src/db');
+    await db.initDatabase();
+    const data = JSON.parse(fs.readFileSync(process.env.LOCAL_DB_PATH));
+    assert.equal(data.obligaciones.length,0);
+    const gerente = data.usuarios.find(u => u.rol === 'gerente');
+    const server = require('../src/server').listen(0,'127.0.0.1');
+    t.after(() => server.close());
+    await require('node:events').once(server,'listening');
+    const browser = await chromium.launch(fs.existsSync('/usr/bin/chromium') ?
+        {executablePath:'/usr/bin/chromium'} : process.platform === 'win32' ? {channel:'msedge'} : {});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    await page.route('https://**/*', r => r.abort());
+    await page.addInitScript(() => {
+        window.MercadoPago = class {
+            bricks() {
+                return {create: async (_,id,{callbacks}) => {
+                    const button = document.createElement('button');
+                    button.id = 'guardar-demo';
+                    button.textContent = 'Guardar';
+                    button.onclick = () => callbacks.onSubmit({token:'demo',payment_method_id:'visa'});
+                    document.getElementById(id).replaceChildren(button);
+                    callbacks.onReady();
+                    return {unmount: () => button.remove()};
+                }};
+            }
+        };
+    });
+    await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.fill('#login-username',gerente.username);
+    await page.fill('#login-password',gerente.password_hash);
+    await page.click('button[type=submit]');
+    await page.click('#mp-configurar');
+    await page.click('#mp-btn-iniciar-registro');
+    await page.fill('#mp-tarjeta-email-input','prueba@example.invalid');
+    await page.click('#module-config details:has(#mp-form-ajustes) > summary');
+    await page.click('#mp-form-ajustes button[type=submit]');
+    assert.match(await page.innerText('#mp-ajustes-aviso'), /Primero guarda la tarjeta/);
+    assert.equal(await page.isVisible('#guardar-demo'),true);
+    await page.click('#guardar-demo');
+    const confirmada = async () => {
+        await page.waitForSelector('#mp-tarjeta-guardada-view');
+        assert.match(await page.innerText('#mp-estado-tarjeta'), /Guardada.*0604/);
+        assert.equal(await page.isVisible('#mp-tarjeta-form-view'),false);
+    };
+    await confirmada();
+    await page.click('#nav-btn-gerente');
+    await page.click('#mp-configurar');
+    await confirmada();
+    await page.reload();
+    await page.click('#mp-configurar');
+    await confirmada();
+    await page.route('**/api/mp/config',r => r.fulfill({status:503, json:{}}),{times:1});
+    await page.click('#mp-verificar');
+    await page.getByText('Sin confirmar',{exact:true}).waitFor();
+    assert.equal(await page.isVisible('#mp-tarjeta-empty-view'),false);
+    await page.click('#mp-verificar');
+    await confirmada();
+    await page.click('#nav-btn-asistente');
+    await page.click('#btn-open-modal-importar');
+    await page.fill('#imp-texto', [
+        'Concepto\tFecha de emisión\tFecha de vencimiento\tCuota\tMonto',
+        'Ejemplo A\t01/01/2026\t28/02/2026\t2\t350',
+        'Ejemplo B\t01/01/2026\t28/02/2026\t3\tS/ -120.00'
+    ].join('\n'));
+    await page.click('#imp-modo-lista');
+    const vista = await page.innerText('#imp-preview-tbody');
+    assert.match(vista, /28-02-26/);
+    assert.match(vista, /350\.00/);
+    assert.doesNotMatch(vista, /Ejemplo B/);
+});
