@@ -172,13 +172,37 @@ window.Deudas = (() => {
             ocultar('probar-avisos',!sub);
         };
         const registro = await navigator.serviceWorker.getRegistration('/');
+        if (registro) registro.update().catch(() => {});
         actualizar(await registro?.pushManager.getSubscription());
         if (probar) probar.onclick = manejar(async () => {
             const sw = await navigator.serviceWorker.ready;
             const sub = await sw.pushManager.getSubscription();
             if (!sub) return actualizar(null);
-            const {cantidad} = await api('probar-aviso',{suscripcion:sub.toJSON()});
-            Toast.success(cantidad ? `Notificación push enviada (${cantidad} vence hoy).` : 'Notificación push de prueba enviada.');
+            const prueba = crypto.randomUUID();
+            let confirmar, temporizador;
+            const mostrado = new Promise(resolve => { confirmar = resolve; });
+            const recibir = ({data}) => {
+                if (data?.tipo === 'aviso-mostrado' && data.prueba === prueba) confirmar(true);
+            };
+            navigator.serviceWorker.addEventListener('message', recibir);
+            estado.textContent = 'Enviando prueba al dispositivo…';
+            try {
+                await api('probar-aviso',{suscripcion:sub.toJSON(),prueba});
+                estado.textContent = 'Envío aceptado. Esperando confirmación del navegador…';
+                temporizador = setTimeout(() => confirmar(false), 15000);
+                if (await mostrado) {
+                    estado.textContent = 'El navegador confirmó que mostró la notificación.';
+                    Toast.success(estado.textContent);
+                } else {
+                    estado.textContent = 'Envío aceptado sin confirmación en 15 segundos. Revisa los permisos y vuelve a probar.';
+                }
+            } catch (error) {
+                estado.textContent = 'No se pudo confirmar el envío. Desactiva y reactiva los avisos para renovar la suscripción.';
+                throw error;
+            } finally {
+                clearTimeout(temporizador);
+                navigator.serviceWorker.removeEventListener('message', recibir);
+            }
         });
         boton.onclick = manejar(async () => {
             if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') {

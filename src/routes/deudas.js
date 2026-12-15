@@ -20,10 +20,12 @@ router.post('/dispositivo',ruta(async(req,res)=>{
 }));
 router.post('/probar-aviso',ruta(async(req,res)=>{
     const sub = req.body.suscripcion;
+    const prueba = req.body.prueba;
+    exigir(prueba === undefined || (typeof prueba === 'string' && /^[a-f0-9-]{36}$/.test(prueba)), 'Identificador de prueba inválido.');
     const clave = avisos.claveDispositivo(sub);
     const limpio = {endpoint:sub.endpoint,keys:sub.keys};
     await db.guardar(clave,limpio);
-    const cantidad = await avisos.probarDispositivo(clave,limpio);
+    const cantidad = await avisos.probarDispositivo(clave,limpio,undefined,prueba);
     res.json({ok:true,cantidad});
 }));
 

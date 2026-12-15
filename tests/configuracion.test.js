@@ -32,6 +32,7 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
     page.setDefaultTimeout(5000);
     await page.route('https://**/*', r => r.abort());
     await page.addInitScript(() => {
+        PushManager.prototype.getSubscription = async () => ({toJSON: () => ({endpoint:'https://example.invalid'})});
         window.MercadoPago = class {
             bricks() {
                 return {create: async (_,id,{callbacks}) => {
@@ -47,9 +48,36 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
         };
     });
     await page.goto('http://127.0.0.1:' + server.address().port);
+    await page.context().grantPermissions(['notifications']);
+    await page.evaluate(async () => {
+        await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+    });
+    await page.reload();
     await page.fill('#login-username',gerente.username);
     await page.fill('#login-password',gerente.password_hash);
     await page.click('button[type=submit]');
+    let prueba;
+    await page.route('**/api/deudas/probar-aviso', r => {
+        prueba = r.request().postDataJSON().prueba;
+        return r.fulfill({json:{ok:true,cantidad:0}});
+    });
+    await page.click('#probar-avisos');
+    const estado = page.locator('#estado-avisos');
+    await estado.filter({hasText:'Esperando confirmación'}).waitFor();
+    const worker = page.context().serviceWorkers()[0];
+    const simularPush = id => worker.evaluate(async prueba => {
+        const hoy = new Date(Date.now()-5*3600000).toISOString().slice(0,10);
+        const evento = new PushEvent('push',{data:JSON.stringify({cantidad:0,hoy,prueba})});
+        let tarea;
+        evento.waitUntil = promesa => { tarea = promesa; };
+        self.dispatchEvent(evento);
+        await tarea;
+    },id);
+    await simularPush('otra-prueba');
+    assert.match(await estado.textContent(),/Esperando confirmación/);
+    await simularPush(prueba);
+    await estado.filter({hasText:'confirmó que mostró'}).waitFor();
     await page.click('#mp-configurar');
     await page.click('#mp-btn-iniciar-registro');
     await page.fill('#mp-tarjeta-email-input','prueba@example.invalid');
