@@ -25,7 +25,10 @@ window.Deudas = (() => {
         return mes;
     }
 
+    let mesSeleccionadoAnual = '';
+
     function detalle(item, boton) {
+        mesSeleccionadoAnual = item.mes;
         for (const b of el('barras').children) b.setAttribute('aria-pressed',String(b === boton));
         const liquidado = Math.max(0, +(item.total - item.saldo).toFixed(2));
         el('mes-detalle').textContent = [item.mes, 'Total ' + formatMoney(item.total),
@@ -108,9 +111,10 @@ window.Deudas = (() => {
     }
 
     async function anual() {
+        const barras = el('barras');
+        if (barras) barras.innerHTML = '<p class="col-span-12 text-center py-12 text-xs text-slate-500">Cargando gráfico de 12 meses...</p>';
         const {meses} = await api('anual');
         const max = Math.max(1,...meses.map(m => m.total));
-        const barras = el('barras');
         barras.replaceChildren();
         for (const item of meses) {
             const b = document.createElement('button');
@@ -240,7 +244,9 @@ window.Deudas = (() => {
         };
         el('gerente-mes').onchange = periodo;
         const envio = el('enviar-pdf');
+        const envioAnual = el('btn-enviar-pdf-anual');
         envio.disabled = true;
+        if (envioAnual) envioAnual.disabled = true;
         let correoDestinoActual = '';
         async function actualizarEstadoCorreo() {
             try {
@@ -249,14 +255,18 @@ window.Deudas = (() => {
                 envio.disabled = !disponible;
                 envio.textContent = disponible ? 'Enviar por correo' : 'Correo sin configurar';
                 envio.title = disponible ? 'Elegir correo y enviar el reporte PDF' : 'Configura el correo SMTP en el módulo Configuración.';
+                if (envioAnual) {
+                    envioAnual.disabled = !disponible;
+                    envioAnual.textContent = disponible ? 'Enviar PDF por correo' : 'Correo sin configurar';
+                }
             } catch (e) {
                 Toast.error(e.message);
             }
         }
         actualizarEstadoCorreo();
         window.Deudas_actualizarCorreo = actualizarEstadoCorreo;
-        envio.onclick = manejar(async () => {
-            const mes = periodo();
+
+        const abrirDialogoEnvio = (mes) => {
             const dialogo = el('modal-enviar-pdf');
             const inputDestino = el('enviar-pdf-destino');
             const aviso = el('enviar-pdf-aviso');
@@ -280,7 +290,10 @@ window.Deudas = (() => {
                     }
                 });
             };
-        });
+        };
+
+        envio.onclick = manejar(async () => abrirDialogoEnvio(periodo()));
+        if (envioAnual) envioAnual.onclick = manejar(async () => abrirDialogoEnvio(mesSeleccionadoAnual || periodo()));
         const opciones = [...el('config-demo').querySelectorAll('input')];
         el('medios-demo').onclick = manejar(async () => {
             const {activos} = await api('medios');

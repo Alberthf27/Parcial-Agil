@@ -601,13 +601,13 @@
                 <!-- MÓDULO: CATÁLOGO DE PROVEEDORES            -->
                 <!-- ========================================== -->
                 <section id="module-proveedores" class="hidden flex-1 overflow-y-auto">
-                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 max-w-7xl">
-                        <div class="xl:col-span-2 bento-card overflow-hidden flex flex-col">
-                            <div class="p-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+                    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+                        <div class="xl:col-span-8 bento-card overflow-hidden flex flex-col h-fit">
+                            <div class="p-3.5 border-b border-slate-300 bg-slate-100/80 flex flex-wrap items-center justify-between gap-2">
                                 <h2 class="text-sm font-bold text-slate-900">Catálogo de Proveedores</h2>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <input type="text" id="buscador-proveedores" placeholder="Buscar RUC, razón social, banco..."
-                                        class="px-3 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-800 w-56">
+                                    <input type="text" id="buscador-proveedores" placeholder="Buscar RUC, DNI, nombre..."
+                                        class="px-3 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-800 w-48">
                                     <select id="filtro-estado-proveedores" class="px-2.5 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
                                         <option value="todos">Todos</option>
                                         <option value="activos" selected>Solo activos</option>
@@ -616,13 +616,13 @@
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left dense-table text-slate-800">
-                                    <thead class="bg-slate-50">
+                                    <thead>
                                         <tr>
                                             <th class="w-28">RUC / DNI</th>
                                             <th>Proveedor / Contacto</th>
                                             <th>Datos Bancarios / Referencia</th>
-                                            <th class="w-24">Estado</th>
-                                            <th class="w-36 text-center">Acciones</th>
+                                            <th class="w-20">Estado</th>
+                                            <th class="w-28 text-center">Acciones</th>
                                         </tr>
                                     </thead>
                                     <tbody id="tabla-proveedores"></tbody>
@@ -630,7 +630,7 @@
                             </div>
                         </div>
 
-                        <div class="bento-card p-5 space-y-3 h-fit">
+                        <div class="xl:col-span-4 bento-card p-5 space-y-3 h-fit">
                             <h3 id="prov-form-titulo" class="text-sm font-bold text-slate-900 border-b border-slate-200 pb-2.5">Nuevo proveedor</h3>
                             <form id="form-proveedor-admin" class="space-y-2.5 text-xs">
                                 <input type="hidden" id="prov-form-id">
@@ -711,7 +711,12 @@
                     <div class="bento-card p-5 space-y-3" aria-live="polite">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 id="mes-detalle" class="font-bold text-sm text-slate-900"></h3>
-                            <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-1.5 transition-subtle" target="_blank" rel="noopener">Ver PDF del mes</a>
+                            <div class="flex items-center gap-2">
+                                <button type="button" id="btn-enviar-pdf-anual" class="rounded border border-blue-600 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold px-3.5 py-1.5 transition-subtle">
+                                    Enviar PDF por correo
+                                </button>
+                                <a id="pdf-detalle" class="rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-1.5 transition-subtle" target="_blank" rel="noopener">Ver PDF del mes</a>
+                            </div>
                         </div>
                         <div id="resumen-mes-anual" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"></div>
                         <div id="filas-detalle" class="overflow-x-auto"></div>
