@@ -134,10 +134,11 @@ window.AdminModules = (() => {
                 tdNombre.textContent = u.nombre_completo;
 
                 const tdRol = document.createElement('td');
+                tdRol.className = 'whitespace-nowrap';
                 const badge = document.createElement('span');
                 badge.className = u.rol === 'gerente'
-                    ? 'inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 uppercase'
-                    : 'inline-block text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 uppercase';
+                    ? 'inline-block whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 uppercase'
+                    : 'inline-block whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 uppercase';
                 badge.textContent = u.rol;
                 tdRol.append(badge);
 

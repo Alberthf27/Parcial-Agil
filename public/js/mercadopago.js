@@ -231,8 +231,10 @@ window.PagoMP = (() => {
     }
 
     async function cargarAjustes() {
+        renderBloqueTarjetaAdmin(configActual.tarjetaGuardada || null, false);
         try {
             configActual = await api('config');
+            renderBloqueTarjetaAdmin(configActual.tarjetaGuardada || null, false);
             const estadoCreds = el('creds-estado');
             if (estadoCreds) {
                 const origenTxt = configActual.origen === 'web' ? 'Web' : 'Servidor';
@@ -248,8 +250,8 @@ window.PagoMP = (() => {
             if (form) {
                 const chkTarjeta = form.querySelector('input[value="tarjeta"]');
                 if (chkTarjeta) chkTarjeta.checked = configActual.medios.includes('tarjeta');
-                el('admin-nota').value = configActual.notaAdmin || '';
-                el('admin-correo').value = configActual.correoPagador || '';
+                if (el('admin-nota')) el('admin-nota').value = configActual.notaAdmin || '';
+                if (el('admin-correo')) el('admin-correo').value = configActual.correoPagador || '';
 
                 const pkInput = el('admin-public-key');
                 const atInput = el('admin-access-token');
@@ -282,19 +284,19 @@ window.PagoMP = (() => {
                         }
                     };
                 }
-                el('ajustes-aviso').textContent = '';
+                if (el('ajustes-aviso')) el('ajustes-aviso').textContent = '';
 
                 form.onsubmit = async (e) => {
                     e.preventDefault();
                     const medios = chkTarjeta && chkTarjeta.checked ? ['tarjeta'] : [];
                     const btn = form.querySelector('button[type="submit"]');
                     btn.disabled = true;
-                    el('ajustes-aviso').textContent = '';
+                    if (el('ajustes-aviso')) el('ajustes-aviso').textContent = '';
                     try {
                         const payload = {
                             medios,
-                            notaAdmin: el('admin-nota').value.trim(),
-                            correoPagador: el('admin-correo').value.trim()
+                            notaAdmin: el('admin-nota')?.value.trim() || '',
+                            correoPagador: el('admin-correo')?.value.trim() || ''
                         };
                         const pk = pkInput ? pkInput.value.trim() : '';
                         const at = atInput ? atInput.value.trim() : '';
@@ -307,19 +309,12 @@ window.PagoMP = (() => {
                         Toast.success('Configuración de Mercado Pago guardada.');
                         await cargarAjustes();
                     } catch (err) {
-                        el('ajustes-aviso').textContent = err.message;
+                        if (el('ajustes-aviso')) el('ajustes-aviso').textContent = err.message;
                     } finally {
                         btn.disabled = false;
                     }
                 };
             }
-
-            let tarjeta = configActual.tarjetaGuardada || null;
-            try {
-                const respT = await api('tarjeta-guardada');
-                if (respT.ok) tarjeta = respT.tarjeta || null;
-            } catch {}
-            renderBloqueTarjetaAdmin(tarjeta, false);
         } catch (err) {
             Toast.error(err.message);
         }
