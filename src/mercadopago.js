@@ -259,6 +259,54 @@ async function pagarOrden({
     exigir(false, msgRechazo, 402);
 }
 
+function normalizarPagoAprobado(p, fallbackOrderId = null) {
+    if (!p || typeof p !== 'object') return null;
+    const status = p.status;
+    if (status !== 'approved' && status !== 'processed') return null;
+    const confirmacion = {
+        order_id: String(p.order?.id || fallbackOrderId || p.id),
+        payment_id: String(p.id),
+        status: 'processed',
+        status_detail: p.status_detail || 'accredited',
+        amount: Number(p.transaction_amount || p.amount || 0),
+        payment_method_id: p.payment_method_id || p.payment_method?.id || 'tarjeta',
+        payment_type_id: p.payment_type_id || p.payment_method?.type || 'credit_card',
+        last_four_digits: p.card?.last_four_digits || p.payment_method?.last_four_digits || null,
+        processed_at: p.date_approved || p.date_last_updated || new Date().toISOString()
+    };
+    return {
+        aprobado: true,
+        reconciliado: true,
+        externalReference: p.external_reference || null,
+        orderId: confirmacion.order_id,
+        paymentId: confirmacion.payment_id,
+        statusDetail: confirmacion.status_detail,
+        confirmacion
+    };
+}
+
+// Reconciliación anti-doble cobro: verifica si Mercado Pago ya aprobó un pago previo con la misma referencia
+async function buscarPagoAprobadoPorReferencia({ accessToken, referencia }, fetchImpl) {
+    if (!accessToken || !referencia) return null;
+    try {
+        const url = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(referencia)}&status=approved`;
+        const { respuesta, data } = await mpJsonRequest(url, { accessToken, method: 'GET' }, fetchImpl);
+        if (!respuesta.ok || !Array.isArray(data?.results) || !data.results.length) return null;
+        return normalizarPagoAprobado(data.results[0]);
+    } catch {
+        return null;
+    }
+}
+
+// Consulta oficial de un pago por ID (usado por webhook para verificar server-to-server sin confiar en payload externo)
+async function obtenerPagoPorId({ accessToken, paymentId }, fetchImpl) {
+    if (!accessToken || !paymentId) return null;
+    const url = `https://api.mercadopago.com/v1/payments/${encodeURIComponent(String(paymentId))}`;
+    const { respuesta, data } = await mpJsonRequest(url, { accessToken, method: 'GET' }, fetchImpl);
+    if (!respuesta.ok) return null;
+    return normalizarPagoAprobado(data);
+}
+
 module.exports = {
     credenciales,
     validarCredenciales,
@@ -269,6 +317,8 @@ module.exports = {
     guardarTarjetaCustomer,
     eliminarTarjetaCustomer,
     pagarOrden,
+    buscarPagoAprobadoPorReferencia,
+    obtenerPagoPorId,
     setFetchImpl,
     resetFetchImpl,
     MENSAJES_ERROR

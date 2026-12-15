@@ -142,14 +142,16 @@ window.ProveedoresModule = (() => {
                 : 'px-2.5 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-medium text-emerald-800';
             btnToggle.textContent = estaActivo ? 'Archivar' : 'Activar';
             btnToggle.onclick = async () => {
-                try {
-                    const res = await API.cambiarEstadoProveedor(p.id, !estaActivo);
-                    if (!res.ok) return Toast.error(res.mensaje || 'No se pudo cambiar el estado.');
-                    Toast.success(estaActivo ? 'Proveedor archivado.' : 'Proveedor reactivado.');
-                    await cargar();
-                } catch {
-                    Toast.error('Error de conexión.');
-                }
+                await window.conCarga(btnToggle, estaActivo ? 'Archivando...' : 'Activando...', async () => {
+                    try {
+                        const res = await API.cambiarEstadoProveedor(p.id, !estaActivo);
+                        if (!res.ok) return Toast.error(res.mensaje || 'No se pudo cambiar el estado.');
+                        Toast.success(estaActivo ? 'Proveedor archivado.' : 'Proveedor reactivado.');
+                        await cargar();
+                    } catch {
+                        Toast.error('Error de conexión.');
+                    }
+                });
             };
             tdAcc.append(btnToggle);
 

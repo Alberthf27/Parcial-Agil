@@ -200,9 +200,51 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         if (url === 'https://api.mercadopago.com/v1/customers/CUST_CORP_1/cards/CARD_CORP_888' && opts.method === 'DELETE') {
             return { ok: true, status: 200, json: async () => ({ id: 'CARD_CORP_888' }) };
         }
+        if (url.startsWith('https://api.mercadopago.com/v1/payments/search')) {
+            // Simular que la deuda id 2 ya fue cobrada en un intento previo con timeout
+            if (url.includes('CG-DEUDA-2-REV-')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        results: [{
+                            id: 'PAY_RECON_222',
+                            status: 'approved',
+                            status_detail: 'accredited',
+                            transaction_amount: 1850,
+                            external_reference: 'CG-DEUDA-2-REV-0',
+                            payment_method_id: 'debmaster',
+                            payment_type_id: 'debit_card',
+                            card: { last_four_digits: '0604' },
+                            order: { id: 'ORD_RECON_222' },
+                            date_approved: '2026-12-14T21:20:00Z'
+                        }]
+                    })
+                };
+            }
+            return { ok: true, status: 200, json: async () => ({ results: [] }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/payments/PAY_WH_777' && opts.method === 'GET') {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    id: 'PAY_WH_777',
+                    status: 'approved',
+                    status_detail: 'accredited',
+                    transaction_amount: 420,
+                    external_reference: 'CG-DEUDA-3-REV-0',
+                    payment_method_id: 'visa',
+                    payment_type_id: 'credit_card',
+                    card: { last_four_digits: '4242' },
+                    order: { id: 'ORD_WH_777' },
+                    date_approved: '2026-12-14T21:25:00Z'
+                })
+            };
+        }
         if (url === 'https://api.mercadopago.com/v1/orders' && opts.method === 'POST') {
             lastOrderPayload = JSON.parse(opts.body);
-            const esProv = String(lastOrderPayload.external_reference || '').startsWith('CG-4-');
+            const esProv = String(lastOrderPayload.external_reference || '').startsWith('CG-DEUDA-4-');
             const orderId = esProv ? 'ORD_CORP_555' : 'ORD_SERV_111';
             const paymentId = esProv ? 'PAY_CORP_999' : 'PAY_SERV_111';
             return {
@@ -343,6 +385,31 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         });
         assert.equal(pdfRes.status, 200);
         assert.match(pdfRes.headers.get('content-type') || '', /application\/pdf/);
+
+        // Reconciliación anti-doble cobro: deuda id 2 ya aprobada en MP por timeout previo -> NO vuelve a cobrar
+        const prevOrderPayload = lastOrderPayload;
+        const reconRes = await reqJson(baseUrl, '/api/mp/pagar', {
+            method: 'POST',
+            cookie: loginAsist.cookie,
+            body: { id: 2, medio: 'tarjeta', usarTarjetaGuardada: true, token: 'tok_retry' }
+        });
+        assert.equal(reconRes.status, 200);
+        assert.equal(reconRes.data.reconciliado, true);
+        assert.equal(reconRes.data.paymentId, 'PAY_RECON_222');
+        assert.equal(reconRes.data.obligacion.estado, 'pagado');
+        assert.equal(lastOrderPayload, prevOrderPayload); // Confirma que NO llamó a POST /v1/orders
+
+        // Webhook server-to-server sin sesión: concilia deuda id 3 automáticamente consultando MP
+        const whRes = await reqJson(baseUrl, '/api/mp/webhook', {
+            method: 'POST',
+            body: { type: 'payment', data: { id: 'PAY_WH_777' } }
+        });
+        assert.equal(whRes.status, 200);
+        assert.equal(whRes.data.conciliado, true);
+        assert.equal(whRes.data.deudaId, 3);
+        const item3 = (await db.query('SELECT * FROM obligaciones WHERE id = $1', [3])).rows[0];
+        assert.equal(item3.estado, 'pagado');
+        assert.equal(item3.nro_operacion, 'MP-PAY_WH_777');
 
         // Gerente elimina la tarjeta corporativa guardada
         const delCardRes = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {

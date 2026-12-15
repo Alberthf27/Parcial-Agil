@@ -268,20 +268,17 @@ window.Deudas = (() => {
                 e.preventDefault();
                 const destino = inputDestino.value.trim();
                 const btn = el('btn-confirmar-enviar-pdf');
-                btn.disabled = true;
-                btn.textContent = 'Enviando PDF...';
                 if (aviso) aviso.textContent = '';
-                try {
-                    const r = await api('enviar', { mes, destino });
-                    correoDestinoActual = r.destinatario || destino;
-                    dialogo.close();
-                    Toast.success(`Reporte PDF de ${mes} enviado a ${correoDestinoActual}.`);
-                } catch (err) {
-                    if (aviso) aviso.textContent = err.message;
-                } finally {
-                    btn.disabled = false;
-                    btn.textContent = 'Enviar PDF';
-                }
+                await window.conCarga(btn, 'Enviando PDF...', async () => {
+                    try {
+                        const r = await api('enviar', { mes, destino });
+                        correoDestinoActual = r.destinatario || destino;
+                        dialogo.close();
+                        Toast.success(`Reporte PDF de ${mes} enviado a ${correoDestinoActual}.`);
+                    } catch (err) {
+                        if (aviso) aviso.textContent = err.message;
+                    }
+                });
             };
         });
         const opciones = [...el('config-demo').querySelectorAll('input')];

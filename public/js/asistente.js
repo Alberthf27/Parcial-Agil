@@ -354,7 +354,8 @@ window.AsistenteModule = {
                 : [];
             selectProv.replaceChildren(new Option('— Ingresar manualmente —', ''));
             for (const p of proveedoresActivosCrear) {
-                const label = `${p.razon_social} · RUC ${p.ruc}${p.banco ? ` (${p.banco})` : ''}`;
+                const docTag = String(p.ruc || '').length === 8 ? 'DNI' : 'RUC';
+                const label = `${p.razon_social} · ${docTag} ${p.ruc}${p.banco ? ` (${p.banco})` : ''}`;
                 selectProv.add(new Option(label, String(p.id)));
             }
         };
@@ -401,6 +402,10 @@ window.AsistenteModule = {
                 if (prov) {
                     document.getElementById('crear-beneficiario').value = prov.razon_social;
                     document.getElementById('crear-ruc').value = prov.ruc;
+                    if (String(prov.ruc || '').length === 8 && selectorTipo && Documento.numerado(selectorTipo.value)) {
+                        selectorTipo.value = 'Recibo Servicios Públicos';
+                        mostrarIdentidad('crear', selectorTipo.value);
+                    }
                     avisoProveedor('crear');
                 }
             };

@@ -269,18 +269,17 @@ window.AdminModules = (() => {
             formDoc.onsubmit = async (e) => {
                 e.preventDefault();
                 const btn = el('btn-guardar-consulta-doc');
-                btn.disabled = true;
-                try {
-                    await api('/api/proveedores/consulta-config', {
-                        token: el('consulta-doc-token').value.trim()
-                    }, 'PUT');
-                    Toast.success('Token SUNAT / RENIEC guardado y activo.');
-                    await cargarConsultaDoc();
-                } catch (err) {
-                    Toast.error(err.message);
-                } finally {
-                    btn.disabled = false;
-                }
+                await window.conCarga(btn, 'Guardando...', async () => {
+                    try {
+                        await api('/api/proveedores/consulta-config', {
+                            token: el('consulta-doc-token').value.trim()
+                        }, 'PUT');
+                        Toast.success('Token SUNAT / RENIEC guardado y activo.');
+                        await cargarConsultaDoc();
+                    } catch (err) {
+                        Toast.error(err.message);
+                    }
+                });
             };
         }
         el('btn-limpiar-consulta-doc')?.addEventListener('click', async () => {
@@ -311,22 +310,21 @@ window.AdminModules = (() => {
                     password: el('usuario-password').value.trim()
                 };
                 const btn = el('btn-usuario-guardar');
-                btn.disabled = true;
-                try {
-                    if (id) {
-                        await api(`/api/admin/usuarios/${id}`, payload, 'PATCH');
-                        Toast.success('Cuenta actualizada.');
-                    } else {
-                        await api('/api/admin/usuarios', payload, 'POST');
-                        Toast.success(`Cuenta @${payload.username} creada.`);
+                await window.conCarga(btn, 'Guardando...', async () => {
+                    try {
+                        if (id) {
+                            await api(`/api/admin/usuarios/${id}`, payload, 'PATCH');
+                            Toast.success('Cuenta actualizada.');
+                        } else {
+                            await api('/api/admin/usuarios', payload, 'POST');
+                            Toast.success(`Cuenta @${payload.username} creada.`);
+                        }
+                        resetFormUsuario();
+                        await cargarUsuarios();
+                    } catch (err) {
+                        Toast.error(err.message);
                     }
-                    resetFormUsuario();
-                    await cargarUsuarios();
-                } catch (err) {
-                    Toast.error(err.message);
-                } finally {
-                    btn.disabled = false;
-                }
+                });
             };
         }
         const btnCancelUser = el('btn-usuario-cancelar');
@@ -337,26 +335,25 @@ window.AdminModules = (() => {
             formSmtp.onsubmit = async (e) => {
                 e.preventDefault();
                 const btn = el('btn-guardar-smtp');
-                btn.disabled = true;
-                try {
-                    await api('/api/deudas/smtp', {
-                        host: el('smtp-host').value.trim(),
-                        port: Number(el('smtp-port').value) || 587,
-                        user: el('smtp-user').value.trim(),
-                        pass: el('smtp-pass').value.trim(),
-                        from: el('smtp-from').value.trim(),
-                        destinatario: el('smtp-destinatario').value.trim()
-                    }, 'PUT');
-                    Toast.success('Correo SMTP guardado y activado.');
-                    await cargarSmtp();
-                    if (window.Deudas && typeof Deudas.actualizarEstadoCorreo === 'function') {
-                        Deudas.actualizarEstadoCorreo();
+                await window.conCarga(btn, 'Guardando...', async () => {
+                    try {
+                        await api('/api/deudas/smtp', {
+                            host: el('smtp-host').value.trim(),
+                            port: Number(el('smtp-port').value) || 587,
+                            user: el('smtp-user').value.trim(),
+                            pass: el('smtp-pass').value.trim(),
+                            from: el('smtp-from').value.trim(),
+                            destinatario: el('smtp-destinatario').value.trim()
+                        }, 'PUT');
+                        Toast.success('Correo SMTP guardado y activado.');
+                        await cargarSmtp();
+                        if (window.Deudas && typeof Deudas.actualizarEstadoCorreo === 'function') {
+                            Deudas.actualizarEstadoCorreo();
+                        }
+                    } catch (err) {
+                        Toast.error(err.message);
                     }
-                } catch (err) {
-                    Toast.error(err.message);
-                } finally {
-                    btn.disabled = false;
-                }
+                });
             };
         }
     }

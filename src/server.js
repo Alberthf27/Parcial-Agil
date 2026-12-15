@@ -44,9 +44,11 @@ function permitir(...roles) {
 app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uploads')));
 
 // Montar Rutas de API
+const mpRoutes = require('./routes/mercadopago');
+app.post('/api/mp/webhook', mpRoutes.webhookHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));
-app.use('/api/mp', autenticado, require('./routes/mercadopago'));
+app.use('/api/mp', autenticado, mpRoutes);
 app.use('/api/proveedores', autenticado, require('./routes/proveedores'));
 app.use('/api/admin', autenticado, permitir('gerente'), require('./routes/admin'));
 app.use('/api/obligaciones', autenticado, (req,res,next) =>

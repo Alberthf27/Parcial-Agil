@@ -48,17 +48,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            try {
-                const res = await API.login(username, password);
-                if (res.ok) {
-                    AUTH.setUser(res.usuario);
-                    renderAppView();
-                } else {
-                    showError(res.mensaje || 'Credenciales inválidas.');
+            const btnLogin = formLogin.querySelector('button[type="submit"]');
+            await window.conCarga(btnLogin, 'Ingresando...', async () => {
+                try {
+                    const res = await API.login(username, password);
+                    if (res.ok) {
+                        AUTH.setUser(res.usuario);
+                        renderAppView();
+                    } else {
+                        showError(res.mensaje || 'Credenciales inválidas.');
+                    }
+                } catch (err) {
+                    showError('Error al conectar con el servidor.');
                 }
-            } catch (err) {
-                showError('Error al conectar con el servidor.');
-            }
+            });
         });
     }
 
