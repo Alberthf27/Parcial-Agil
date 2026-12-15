@@ -497,6 +497,15 @@ window.PagoMP = (() => {
         el('orden-empresa').textContent = (configActual.sandbox ? 'PRUEBA · Sin cargo real · ' : 'PRODUCCIÓN · Cargo real · ') +
             `${item.beneficiario} · ${item.descripcion}`;
         el('orden-total').textContent = `S/ ${Number(item.monto).toFixed(2)}`;
+        const comercio = configActual.comercio;
+        if (!configActual.sandbox && !comercio?.id) {
+            Toast.error('No se pudo verificar la cuenta receptora. Actualiza la página.');
+            return;
+        }
+        el('comercio').textContent = comercio?.id
+            ? `Cuenta receptora de Mercado Pago · ${comercio.nombre} (ID ${comercio.id})`
+            : 'Cuenta de prueba de Mercado Pago';
+        itemActual = {...item, comercioId:comercio?.id};
         el('orden-estado').textContent = '';
 
         // Mostrar datos del proveedor (catálogo + obligación)
@@ -589,6 +598,7 @@ window.PagoMP = (() => {
                         if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
 
                         const resp = await api('pagar', {
+                            comercioId: itemActual.comercioId,
                             id: itemActual.id,
                             revision: itemActual.revision,
                             medio: 'tarjeta',
@@ -640,6 +650,7 @@ window.PagoMP = (() => {
                 onSubmit: (formData, additionalData) => {
                     el('orden-estado').textContent = 'Procesando pago con tarjeta...';
                     return api('pagar', {
+                        comercioId: itemActual.comercioId,
                         id: item.id,
                         revision: item.revision,
                         medio: 'tarjeta',

@@ -85,6 +85,7 @@ router.get('/config', async (req, res, next) => {
             sandbox: mp.esSandbox(creds),
             origen: guardadas ? 'web' : actuales?.origen || null,
             errorCuenta,
+            comercio: creds?.comercio || null,
             publicKey: creds ? creds.publicKey : null,
             accessTokenMask: esGerente && creds ? mp.enmascarar(creds.accessToken) : null,
             medios: config.medios,
@@ -354,6 +355,10 @@ router.post('/pagar', async (req, res, next) => {
         exigir(creds, 'Mercado Pago no está configurado (ingresa tus claves en Configuración o en Render).', 503);
 
         const id = Number(body.id);
+        if (!mp.esSandbox(creds)) {
+            exigir(creds.comercio?.id && body.comercioId === creds.comercio.id,
+                'La cuenta receptora no coincide. Recarga la página y verifica el comercio antes de pagar.',409);
+        }
         exigir(Number.isSafeInteger(id) && id > 0, 'Identificador de deuda inválido.');
         const medio = body.medio || 'tarjeta';
         exigir(medio === 'tarjeta', 'El pago directo admite únicamente tarjeta (crédito o débito).');

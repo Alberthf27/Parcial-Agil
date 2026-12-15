@@ -76,9 +76,10 @@ async function verificarEntorno(creds, fetchImpl) {
             {accessToken:creds.accessToken},fetchImpl);
         exigir(respuesta.ok && Array.isArray(data?.tags),
             'No se pudo verificar la cuenta de Mercado Pago. Revisa el Access Token antes de continuar.',503);
-        cuentaVerificada = {huella, sandbox:data.tags.includes('test_user'), expira:Date.now()+300000};
+        cuentaVerificada = {huella, sandbox:data.tags.includes('test_user'), expira:Date.now()+300000,
+            comercio:data.id ? {id:String(data.id), nombre:String(data.nickname || '')} : null};
     }
-    return {...creds, sandbox:cuentaVerificada.sandbox};
+    return {...creds, sandbox:cuentaVerificada.sandbox, comercio:cuentaVerificada.comercio};
 }
 
 async function mpJsonRequest(url, { accessToken, method = 'GET', body, headers = {} }, fetchImpl) {

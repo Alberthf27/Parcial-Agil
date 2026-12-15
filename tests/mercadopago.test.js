@@ -29,11 +29,12 @@ async function reqJson(baseUrl, ruta, { method = 'GET', body, cookie } = {}) {
 }
 
 test('Dos tokens APP_USR pueden identificar cuentas de prueba y de producción distintas', async () => {
-    const cuenta = tags => async () => Response.json({tags});
+    const cuenta = tags => async () => Response.json({tags,id:123,nickname:'Comercio'});
     const prueba = await mp.verificarEntorno({accessToken:'APP_USR-prueba-local'},cuenta(['test_user']));
     const real = await mp.verificarEntorno({accessToken:'APP_USR-real-local'},cuenta([]));
     assert.equal(mp.esSandbox(prueba),true);
     assert.equal(mp.esSandbox(real),false);
+    assert.deepEqual(real.comercio, {id:'123',nombre:'Comercio'});
     await assert.rejects(mp.verificarEntorno({accessToken:'APP_USR-invalido-local'},cuenta(undefined)),/verificar la cuenta/);
 });
 
