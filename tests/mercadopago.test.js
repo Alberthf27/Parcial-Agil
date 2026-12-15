@@ -202,18 +202,21 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         }
         if (url === 'https://api.mercadopago.com/v1/orders' && opts.method === 'POST') {
             lastOrderPayload = JSON.parse(opts.body);
+            const esProv = String(lastOrderPayload.external_reference || '').startsWith('CG-4-');
+            const orderId = esProv ? 'ORD_CORP_555' : 'ORD_SERV_111';
+            const paymentId = esProv ? 'PAY_CORP_999' : 'PAY_SERV_111';
             return {
                 ok: true,
                 status: 200,
                 json: async () => ({
-                    id: 'ORD_CORP_555',
+                    id: orderId,
                     status: 'processed',
                     status_detail: 'accredited',
                     total_amount: lastOrderPayload.total_amount,
                     last_updated_date: '2026-12-14T21:15:00Z',
                     transactions: {
                         payments: [{
-                            id: 'PAY_CORP_999',
+                            id: paymentId,
                             status: 'processed',
                             status_detail: 'accredited',
                             amount: lastOrderPayload.total_amount,
@@ -288,7 +291,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         assert.equal(getCfg.data.tarjetaGuardada.expirationYear, undefined);
         assert.equal(getCfg.data.tarjetaGuardada.email, undefined);
 
-        // Rechazar pago por Yape y rechazar deuda que no es categoría 'proveedores' (id 1 es servicio)
+        // Rechazar pago por Yape
         const rejectYapePay = await reqJson(baseUrl, '/api/mp/pagar', {
             method: 'POST',
             cookie: loginAsist.cookie,
@@ -296,12 +299,21 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         });
         assert.equal(rejectYapePay.status, 400);
 
-        const denyNonProv = await reqJson(baseUrl, '/api/mp/pagar', {
+        // También permite pagar directo con tarjeta a otras categorías (ej. servicios id 1) y bloquea doble pago
+        const payOtherCat = await reqJson(baseUrl, '/api/mp/pagar', {
             method: 'POST',
             cookie: loginGerente.cookie,
             body: { id: 1, medio: 'tarjeta', usarTarjetaGuardada: true, token: 'tok_cvv_1' }
         });
-        assert.equal(denyNonProv.status, 409);
+        assert.equal(payOtherCat.status, 200);
+        assert.equal(payOtherCat.data.obligacion.estado, 'pagado');
+
+        const dupPay = await reqJson(baseUrl, '/api/mp/pagar', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { id: 1, medio: 'tarjeta', usarTarjetaGuardada: true, token: 'tok_cvv_dup' }
+        });
+        assert.equal(dupPay.status, 409);
 
         // Pagar obligación de proveedor (id 4 semilla) usando la tarjeta guardada
         const payRes = await reqJson(baseUrl, '/api/mp/pagar', {

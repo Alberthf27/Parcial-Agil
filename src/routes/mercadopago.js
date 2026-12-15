@@ -32,7 +32,7 @@ async function leerConfigAdmin() {
     const prefs = await db.preferencias(CLAVE_CONFIG);
     const saved = prefs[CLAVE_CONFIG];
     if (!saved || typeof saved !== 'object') {
-        return { medios: [], notaAdmin: '', correoPagador: '' };
+        return { medios: ['tarjeta'], notaAdmin: '', correoPagador: '' };
     }
     return {
         medios: Array.isArray(saved.medios) ? saved.medios.filter(m => MEDIOS_VALIDOS.includes(m)) : [],
@@ -285,7 +285,6 @@ router.post('/pagar', async (req, res, next) => {
         const resultado = await exclusivo(id, async () => {
             const item = (await db.query('SELECT * FROM obligaciones WHERE id = $1', [id])).rows[0];
             exigir(item, 'Obligación no encontrada.', 404);
-            exigir(item.categoria === 'proveedores', 'El pago directo por pasarela solo aplica a deudas de proveedores.', 409);
             exigir(item.estado === 'pendiente', 'Esta deuda ya no está pendiente.', 409);
 
             const revision = body.revision;

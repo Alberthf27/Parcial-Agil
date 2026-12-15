@@ -1150,7 +1150,9 @@ window.AsistenteModule = {
         Deudas.proveedor(item);
         if (window.PagoMP) PagoMP.proveedor(item);
         document.getElementById('pagar-desc-resumen').textContent = [item.descripcion, Documento.etiqueta(item)].filter(Boolean).join(' · ');
-        document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (RUC: ${item.ruc_beneficiario || 'S/N'})`;
+        const docNum = String(item.ruc_beneficiario || '').trim();
+        const docTipo = docNum.length === 8 ? 'DNI' : 'RUC';
+        document.getElementById('pagar-benef-resumen').textContent = `${item.beneficiario} (${docTipo}: ${docNum || 'S/N'})`;
         document.getElementById('pagar-monto-resumen').textContent = `S/ ${item.monto.toFixed(2)}`;
         document.getElementById('pagar-fecha').value = ahora.slice(0,10);
         const inputHoraPagar = document.getElementById('pagar-hora');
