@@ -175,6 +175,39 @@ test('Mercado Pago Customers & Cards y Orders API: solo Tarjeta (debit/credit) y
     })), /Fondos insuficientes/);
 });
 
+test('Solo una búsqueda válida y vacía permite iniciar otra orden', async () => {
+    const buscar = respuesta => mp.buscarPagoAprobadoPorReferencia({
+        accessToken:'TEST-local', referencia:'CG-DEUDA-42-REV-3'
+    }, async () => respuesta);
+    await assert.rejects(buscar(Response.json({}, {status:503})), /No se inició otro cobro/);
+    await assert.rejects(buscar(Response.json({})), /No se inició otro cobro/);
+    await assert.rejects(buscar(Response.json({results:[{}]})), /incompleta/);
+    assert.equal(await buscar(Response.json({results:[]})),null);
+});
+
+test('Un rechazo permite otro token sin cambiar la referencia ni duplicar el mismo intento', async () => {
+    const referencia = 'CG-DEUDA-42-REV-3';
+    const claves = [];
+    const enviar = token => mp.pagarOrden({
+        accessToken:'TEST-local', referencia, token, monto:20, paymentMethodId:'visa'
+    }, async (_, opts) => {
+        const orden = JSON.parse(opts.body);
+        assert.equal(orden.external_reference, referencia);
+        claves.push(opts.headers['X-Idempotency-Key']);
+        const rechazo = orden.transactions.payments[0].payment_method.token === 'token1';
+        return {ok:true, json:async()=>({
+            id:'orden', status:rechazo ? 'failed' : 'processed', total_amount:'20.00',
+            status_detail:rechazo ? 'cc_rejected_bad_filled_security_code' : 'accredited'
+        })};
+    });
+    await assert.rejects(enviar(' token1 '), /CVV/);
+    await assert.rejects(enviar('token1'), /CVV/);
+    assert.equal((await enviar('token2')).aprobado,true);
+    assert.match(claves[0], /^[a-f0-9]{48}$/);
+    assert.equal(claves[0],claves[1]);
+    assert.notEqual(claves[1],claves[2]);
+});
+
 test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y confirmacion_pasarela', async () => {
     await db.initDatabase();
 
@@ -211,7 +244,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
                             id: 'PAY_RECON_222',
                             status: 'approved',
                             status_detail: 'accredited',
-                            transaction_amount: 2450,
+                            transaction_amount: 2450.000000000001,
                             external_reference: 'CG-DEUDA-2-REV-0',
                             payment_method_id: 'debmaster',
                             payment_type_id: 'debit_card',
@@ -232,7 +265,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
                     id: 'PAY_WH_777',
                     status: 'approved',
                     status_detail: 'accredited',
-                    transaction_amount: url.endsWith('IMPORTE') ? 420 : 3200,
+                    transaction_amount: url.endsWith('IMPORTE') ? 3199.99 : 3200,
                     currency_id: url.endsWith('MONEDA') ? 'USD' : 'PEN',
                     external_reference: url.endsWith('REVISION') ? 'CG-DEUDA-3-REV-1' : 'CG-DEUDA-3-REV-0',
                     payment_method_id: 'visa',

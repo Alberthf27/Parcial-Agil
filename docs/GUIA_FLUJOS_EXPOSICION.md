@@ -65,7 +65,7 @@ En cualquier deuda pendiente → clic en **`Pagar`**:
   - Muestra la tarjeta corporativa pre-configurada (`•••• •••• •••• 1234`, sin exponer titular ni vencimiento) y pide **solo el CVV oculto (`•••`)**.
   - Incluye opción **Usar otra tarjeta** por si el evaluador desea probar con otra tarjeta en vivo.
 - **Fiabilidad nivel fintech:**
-  - `X-Idempotency-Key` determinística (`CG-DEUDA-{id}-REV-{rev}`) + reconciliación previa (`GET /v1/payments/search`) + webhook server-to-server (`POST /api/mp/webhook`) para evitar dobles cobros ante caídas de red.
+  - La referencia `CG-DEUDA-{id}-REV-{rev}` permite conciliar los pagos con `GET /v1/payments/search` y `POST /api/mp/webhook`. La cabecera `X-Idempotency-Key` se calcula con la referencia y el token. Al reenviar el mismo token se conserva la clave. Tras un rechazo, un token nuevo genera otra clave.
   - Solo si Mercado Pago responde `processed / accredited`, guarda el JSON oficial en `confirmacion_pasarela`, genera el **PDF certificado** automáticamente y cambia el estado a `pagado`.
 
 ### 3B. Pago Manual con Voucher (Antifraude)
@@ -85,7 +85,7 @@ En cualquier deuda pendiente → clic en **`Pagar`**:
 
 1. Ir a **Evolución anual** (`gerente`).
 2. Muestra el gráfico interactivo de los **últimos 12 meses** (barras comparativas pendiente vs. pagado).
-3. **2° nivel de navegación:** hacer clic en cualquier barra mensual abre el detalle completo de deudas de ese mes (**incluyendo las ya pagadas**, que no se muestran en el listado diario).
+3. **Segundo nivel de navegación.** Al hacer clic en una barra mensual se muestra el resumen del mes (total, liquidado y pendiente) y la lista de deudas pendientes. Las deudas ya pagadas se consultan exclusivamente en el reporte mensual PDF, conforme al requerimiento 1.
 4. Pulsar **Descargar PDF** o **Enviar por correo** para emitir el reporte mensual oficial en PDF al correo configurado.
 
 ---

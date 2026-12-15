@@ -258,7 +258,7 @@ async function finalizarPagoAprobado({ item, pago, referencia, creds, req }) {
     const monto = Number(item.monto);
     exigir(pago.externalReference === referencia &&
         referencia === `CG-DEUDA-${id}-REV-${Number(item.revision ?? 0)}` &&
-        pago.confirmacion.amount === monto && monto > 0 &&
+        Math.round(Number(pago.confirmacion.amount) * 100) === Math.round(monto * 100) && monto > 0 &&
         (!pago.currency || pago.currency === 'PEN'),
         'El pago no coincide con la deuda actual. Verifica la operación en Mercado Pago antes de reintentar.', 409);
     const prov = item.proveedor_id
@@ -366,7 +366,7 @@ router.post('/pagar', async (req, res, next) => {
                 exigir(Number(revision) === Number(item.revision ?? 0), 'La deuda fue modificada. Actualiza la lista antes de pagar.', 409);
             }
 
-            // Clave determinística por deuda + revisión (X-Idempotency-Key + external_reference)
+            // Referencia estable por deuda y revisión para conciliar todos los intentos.
             const referencia = `CG-DEUDA-${id}-REV-${Number(item.revision ?? 0)}`;
             const monto = Number(item.monto);
 
@@ -376,7 +376,7 @@ router.post('/pagar', async (req, res, next) => {
                 referencia
             });
 
-            // 2. Si no existe pago aprobado previo, ejecutar el cobro con X-Idempotency-Key determinística
+            // 2. La clave de idempotencia de la orden distingue cada token.
             if (!pago) {
                 pago = await mp.pagarOrden({
                     accessToken: creds.accessToken,
