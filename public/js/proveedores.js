@@ -63,8 +63,20 @@ window.ProveedoresModule = (() => {
             if (p.activo === false) tr.className = 'opacity-60 bg-slate-50/70';
 
             const tdRuc = document.createElement('td');
-            tdRuc.className = 'font-mono text-xs font-semibold text-slate-900 whitespace-nowrap';
-            tdRuc.textContent = p.ruc;
+            tdRuc.className = 'whitespace-nowrap';
+            const divDoc = document.createElement('div');
+            divDoc.className = 'font-mono text-xs font-semibold text-slate-900';
+            divDoc.textContent = p.ruc;
+            const tipoBadge = document.createElement('span');
+            const esDni = String(p.ruc || '').length === 8;
+            const esRuc10 = String(p.ruc || '').startsWith('10');
+            tipoBadge.className = esDni
+                ? 'inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200'
+                : (esRuc10
+                    ? 'inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200'
+                    : 'inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200');
+            tipoBadge.textContent = esDni ? 'Persona Natural · DNI' : (esRuc10 ? 'PN con RUC' : 'Empresa · RUC');
+            tdRuc.append(divDoc, tipoBadge);
 
             const tdNombre = document.createElement('td');
             tdNombre.className = 'text-xs';
@@ -86,20 +98,21 @@ window.ProveedoresModule = (() => {
             }
 
             const tdBanco = document.createElement('td');
-            tdBanco.className = 'text-xs text-slate-700';
+            tdBanco.className = 'text-xs text-slate-700 space-y-1';
+            const badgeAuto = document.createElement('span');
+            badgeAuto.className = 'inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200';
+            badgeAuto.textContent = 'Tarjeta · Flujo automático';
+            tdBanco.append(badgeAuto);
+
             const lineas = [];
             if (p.banco || p.numero_cuenta) lineas.push([p.banco, p.numero_cuenta].filter(Boolean).join(' · '));
             if (p.cci) lineas.push('CCI: ' + p.cci);
             if (p.codigo_pago_referencia) lineas.push('Ref: ' + p.codigo_pago_referencia);
-            if (lineas.length) {
-                for (const l of lineas) {
-                    const d = document.createElement('div');
-                    d.className = l.startsWith('CCI:') ? 'font-mono text-[11px] text-slate-600' : 'text-xs';
-                    d.textContent = l;
-                    tdBanco.append(d);
-                }
-            } else {
-                tdBanco.textContent = '—';
+            for (const l of lineas) {
+                const d = document.createElement('div');
+                d.className = l.startsWith('CCI:') ? 'font-mono text-[11px] text-slate-600' : 'text-xs';
+                d.textContent = l;
+                tdBanco.append(d);
             }
 
             const tdEstado = document.createElement('td');

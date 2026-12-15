@@ -130,7 +130,41 @@ router.put('/consulta-config', soloGerente, ruta(async (req, res) => {
     res.json({ ok: true, disponible: true, origen: 'web', tokenMask: enmascararToken(token) });
 }));
 
-// GET /api/proveedores/consultar/:numero — Consulta RUC (11) o DNI (8): catálogo local + SUNAT/RENIEC
+const CLAVE_CACHE_PADRON = 'cache:padron_doc';
+
+async function leerCachePadron(numero) {
+    const prefs = await db.preferencias(CLAVE_CACHE_PADRON);
+    const mapa = prefs[CLAVE_CACHE_PADRON];
+    if (!mapa || typeof mapa !== 'object') return null;
+    const item = mapa[numero];
+    return item && item.nombre ? item : null;
+}
+
+async function guardarCachePadron(numero, datos) {
+    if (!numero || !datos?.nombre) return;
+    try {
+        const prefs = await db.preferencias(CLAVE_CACHE_PADRON);
+        const mapa = (prefs[CLAVE_CACHE_PADRON] && typeof prefs[CLAVE_CACHE_PADRON] === 'object')
+            ? { ...prefs[CLAVE_CACHE_PADRON] }
+            : {};
+        mapa[numero] = {
+            tipo: datos.tipo || (numero.length === 11 ? 'RUC' : 'DNI'),
+            nombre: datos.nombre,
+            estado: datos.estado || null,
+            condicion: datos.condicion || null,
+            direccion: datos.direccion || null,
+            fuente_original: datos.fuente || null,
+            cached_at: new Date().toISOString()
+        };
+        const claves = Object.keys(mapa);
+        if (claves.length > 1000) delete mapa[claves[0]];
+        await db.guardar(CLAVE_CACHE_PADRON, mapa);
+    } catch {
+        // Caché best-effort: no bloquear respuesta al usuario
+    }
+}
+
+// GET /api/proveedores/consultar/:numero — Consulta RUC (11) o DNI (8): catálogo -> caché BD -> historial -> SUNAT/RENIEC
 router.get('/consultar/:numero', ruta(async (req, res) => {
     const numero = String(req.params.numero || '').replace(/\D/g, '');
     exigir(numero.length === 8 || numero.length === 11, 'Ingresa un DNI de 8 dígitos o un RUC de 11 dígitos.');
@@ -138,13 +172,15 @@ router.get('/consultar/:numero', ruta(async (req, res) => {
         exigir(valid.validarRucSunat(numero), 'RUC inválido (verifica los 11 dígitos SUNAT).');
     }
 
-    // 1. Buscar primero en catálogo local de proveedores
-    const provLocal = numero.length === 11 ? await db.obtenerProveedorPorRuc(numero) : null;
+    const tipoDoc = numero.length === 11 ? 'RUC' : 'DNI';
+
+    // 1. Buscar primero en catálogo local de proveedores (RUC o DNI) — 0 peticiones externas
+    const provLocal = await db.obtenerProveedorPorRuc(numero);
     if (provLocal && provLocal.activo !== false) {
         return res.json({
             ok: true,
             fuente: 'catalogo',
-            tipo: 'RUC',
+            tipo: tipoDoc,
             numero,
             nombre: provLocal.razon_social,
             estado: 'CATÁLOGO',
@@ -153,20 +189,28 @@ router.get('/consultar/:numero', ruta(async (req, res) => {
         });
     }
 
-    // 2. Si hay token SUNAT/RENIEC configurado, consultar padrón en vivo
-    const tokenInfo = await obtenerTokenConsulta();
-    if (tokenInfo) {
-        const externo = await consultarExterno(numero, tokenInfo.token);
-        if (externo) return res.json({ ok: true, ...externo });
+    // 2. Buscar en caché persistente de nuestra propia BD (consultas SUNAT/RENIEC previas) — 0 peticiones externas
+    const enCache = await leerCachePadron(numero);
+    if (enCache) {
+        return res.json({
+            ok: true,
+            fuente: 'cache_bd',
+            tipo: enCache.tipo || tipoDoc,
+            numero,
+            nombre: enCache.nombre,
+            estado: enCache.estado || 'GUARDADO',
+            condicion: enCache.condicion || null,
+            direccion: enCache.direccion || null
+        });
     }
 
-    // 3. Fallback: buscar en obligaciones previas del sistema
+    // 3. Buscar en obligaciones previas del sistema — 0 peticiones externas
     const previos = await db.nombresProveedor(numero, 0);
     if (previos.length > 0) {
         return res.json({
             ok: true,
             fuente: 'historial',
-            tipo: numero.length === 11 ? 'RUC' : 'DNI',
+            tipo: tipoDoc,
             numero,
             nombre: previos[0],
             estado: 'HISTORIAL',
@@ -174,11 +218,21 @@ router.get('/consultar/:numero', ruta(async (req, res) => {
         });
     }
 
+    // 4. Solo si no existe en nuestra BD, consultar padrón externo SUNAT/RENIEC y guardar en caché BD
+    const tokenInfo = await obtenerTokenConsulta();
+    if (tokenInfo) {
+        const externo = await consultarExterno(numero, tokenInfo.token);
+        if (externo) {
+            await guardarCachePadron(numero, externo);
+            return res.json({ ok: true, ...externo });
+        }
+    }
+
     exigir(
         false,
         tokenInfo
-            ? `No se encontró el ${numero.length === 11 ? 'RUC' : 'DNI'} ${numero}.`
-            : 'Sin coincidencias locales. Configura tu token gratis de Decolecta en Configuración para consultar SUNAT/RENIEC en vivo.',
+            ? `No se encontró el ${tipoDoc} ${numero}.`
+            : 'Sin coincidencias locales. Configura tu token de Decolecta en Configuración para consultar SUNAT/RENIEC en vivo.',
         404
     );
 }));
