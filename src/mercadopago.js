@@ -33,8 +33,9 @@ function resolverFetch(fetchImpl) {
 function validarCredenciales(publicKey, accessToken) {
     const pk = String(publicKey || '').trim();
     const at = String(accessToken || '').trim();
-    if (!pk || !at) return null;
-    if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(pk)) return null;
+    // La clave pública se devuelve al navegador. Nunca admitir un token privado aquí.
+    const formatoPublico = /^(?:TEST|APP_USR)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    if (!formatoPublico.test(pk) || formatoPublico.test(at)) return null;
     if (!/^(?:TEST|APP_USR)-[A-Za-z0-9_-]{12,}$/.test(at)) return null;
     return { publicKey: pk, accessToken: at };
 }
@@ -47,7 +48,8 @@ function credencialesEfectivas(guardadas) {
     const web = guardadas && typeof guardadas === 'object'
         ? validarCredenciales(guardadas.publicKey, guardadas.accessToken)
         : null;
-    if (web) return { ...web, origen: 'web' };
+    // Una configuración web inválida no debe cambiar silenciosamente de comercio.
+    if (guardadas != null) return web ? { ...web, origen: 'web' } : null;
     const env = credenciales();
     if (env) return { ...env, origen: 'env' };
     return null;
@@ -61,7 +63,22 @@ function enmascarar(valor) {
 }
 
 function esSandbox(creds) {
-    return Boolean(creds?.publicKey?.startsWith('TEST-') || creds?.accessToken?.startsWith('TEST-'));
+    return creds?.sandbox ?? Boolean(creds?.accessToken?.startsWith('TEST-'));
+}
+
+// En Orders también se emiten tokens APP_USR para cuentas de prueba.
+let cuentaVerificada;
+async function verificarEntorno(creds, fetchImpl) {
+    if (!creds || creds.accessToken.startsWith('TEST-')) return creds;
+    const huella = crypto.createHash('sha256').update(creds.accessToken).digest('hex');
+    if (cuentaVerificada?.huella !== huella || cuentaVerificada.expira <= Date.now()) {
+        const {respuesta, data} = await mpJsonRequest('https://api.mercadopago.com/users/me',
+            {accessToken:creds.accessToken},fetchImpl);
+        exigir(respuesta.ok && Array.isArray(data?.tags),
+            'No se pudo verificar la cuenta de Mercado Pago. Revisa el Access Token antes de continuar.',503);
+        cuentaVerificada = {huella, sandbox:data.tags.includes('test_user'), expira:Date.now()+300000};
+    }
+    return {...creds, sandbox:cuentaVerificada.sandbox};
 }
 
 async function mpJsonRequest(url, { accessToken, method = 'GET', body, headers = {} }, fetchImpl) {
@@ -182,11 +199,10 @@ async function pagarOrden({
     const email = (payerEmail && payerEmail.includes('@')) ? payerEmail.trim() : 'pagos@castillorobles.pe';
     const tipoTarjeta = TIPOS_TARJETA_VALIDOS.includes(paymentTypeId) ? paymentTypeId : 'credit_card';
 
-    const payer = { email };
-    if (customerId && String(customerId).trim()) {
-        payer.customer_id = String(customerId).trim();
-    }
-    if (payerDocNumber && String(payerDocNumber).trim()) {
+    // Orders no admite combinar customer_id con los datos de un pagador nuevo.
+    const idCliente = String(customerId || '').trim();
+    const payer = idCliente ? { customer_id: idCliente } : { email };
+    if (!idCliente && payerDocNumber && String(payerDocNumber).trim()) {
         payer.identification = {
             type: payerDocType || 'DNI',
             number: String(payerDocNumber).trim()
@@ -269,8 +285,9 @@ function normalizarPagoAprobado(p, fallbackOrderId = null) {
     if (!p || typeof p !== 'object') return null;
     const status = p.status;
     if (status !== 'approved' && status !== 'processed') return null;
+    const ordenMP = p.point_of_interaction?.references?.find?.(r => r.type === 'ORDER_MP');
     const confirmacion = {
-        order_id: String(p.order?.id || fallbackOrderId || p.id),
+        order_id: String(ordenMP?.id || p.order?.id || fallbackOrderId || p.id),
         payment_id: String(p.id),
         status: 'processed',
         status_detail: p.status_detail || 'accredited',
@@ -320,6 +337,7 @@ module.exports = {
     credencialesEfectivas,
     enmascarar,
     esSandbox,
+    verificarEntorno,
     obtenerOCrearCustomer,
     guardarTarjetaCustomer,
     eliminarTarjetaCustomer,
