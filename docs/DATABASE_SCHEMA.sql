@@ -103,9 +103,12 @@ CREATE TABLE IF NOT EXISTS proveedores (
     numero_cuenta VARCHAR(40) DEFAULT NULL,
     cci VARCHAR(20) DEFAULT NULL,
     codigo_pago_referencia VARCHAR(60) DEFAULT NULL,
+    metodos_pago JSONB NOT NULL DEFAULT '[]'::jsonb,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE proveedores
+    ADD COLUMN IF NOT EXISTS metodos_pago JSONB NOT NULL DEFAULT '[]'::jsonb;
 CREATE UNIQUE INDEX IF NOT EXISTS proveedores_ruc_activo_unico
     ON proveedores (ruc) WHERE activo = TRUE;
 

@@ -341,12 +341,13 @@ async function obtenerProveedorPorRuc(ruc) {
 }
 
 async function crearProveedor(datos) {
+    const metodos = Array.isArray(datos.metodos_pago) ? datos.metodos_pago : [];
     if (usePostgres) {
         const { rows } = await query(
-            `INSERT INTO proveedores (ruc, razon_social, nombre_comercial, correo, telefono, banco, numero_cuenta, cci, codigo_pago_referencia)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+            `INSERT INTO proveedores (ruc, razon_social, nombre_comercial, correo, telefono, banco, numero_cuenta, cci, codigo_pago_referencia, metodos_pago)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
             [datos.ruc, datos.razon_social, datos.nombre_comercial, datos.correo, datos.telefono,
-                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia]
+                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia, JSON.stringify(metodos)]
         );
         return rows[0];
     }
@@ -356,7 +357,7 @@ async function crearProveedor(datos) {
         conflicto('proveedores_ruc_activo_unico');
     }
     const id = Math.max(0, ...db.proveedores.map(p => p.id)) + 1;
-    const nuevo = { id, ...datos, activo: true, created_at: new Date().toISOString() };
+    const nuevo = { id, ...datos, metodos_pago: metodos, activo: true, created_at: new Date().toISOString() };
     db.proveedores.push(nuevo);
     writeLocalDb(db);
     return nuevo;
@@ -364,14 +365,15 @@ async function crearProveedor(datos) {
 
 async function actualizarProveedor(id, datos) {
     const num = Number(id);
+    const metodos = Array.isArray(datos.metodos_pago) ? datos.metodos_pago : [];
     if (usePostgres) {
         const { rows } = await query(
             `UPDATE proveedores
              SET ruc=$2, razon_social=$3, nombre_comercial=$4, correo=$5, telefono=$6,
-                 banco=$7, numero_cuenta=$8, cci=$9, codigo_pago_referencia=$10
+                 banco=$7, numero_cuenta=$8, cci=$9, codigo_pago_referencia=$10, metodos_pago=$11::jsonb
              WHERE id=$1 RETURNING *`,
             [num, datos.ruc, datos.razon_social, datos.nombre_comercial, datos.correo, datos.telefono,
-                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia]
+                datos.banco, datos.numero_cuenta, datos.cci, datos.codigo_pago_referencia, JSON.stringify(metodos)]
         );
         return rows[0] || null;
     }
@@ -382,7 +384,7 @@ async function actualizarProveedor(id, datos) {
     if (item.activo !== false && db.proveedores.some(p => p.id !== num && p.activo !== false && p.ruc === datos.ruc)) {
         conflicto('proveedores_ruc_activo_unico');
     }
-    Object.assign(item, datos);
+    Object.assign(item, datos, { metodos_pago: metodos });
     writeLocalDb(db);
     return item;
 }

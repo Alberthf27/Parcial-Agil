@@ -104,14 +104,27 @@ window.ProveedoresModule = (() => {
             badgeAuto.textContent = 'Tarjeta · Flujo automático';
             tdBanco.append(badgeAuto);
 
-            const lineas = [];
-            if (p.banco || p.numero_cuenta) lineas.push([p.banco, p.numero_cuenta].filter(Boolean).join(' · '));
-            if (p.cci) lineas.push('CCI: ' + p.cci);
-            if (p.codigo_pago_referencia) lineas.push('Ref: ' + p.codigo_pago_referencia);
-            for (const l of lineas) {
+            const metodos = Array.isArray(p.metodos_pago) && p.metodos_pago.length
+                ? p.metodos_pago
+                : ((p.banco || p.numero_cuenta || p.cci || p.codigo_pago_referencia)
+                    ? [{ tipo: 'cuenta_bancaria', banco: p.banco, numero: p.numero_cuenta || p.codigo_pago_referencia, cci: p.cci }]
+                    : []);
+            const etiquetasTipo = {
+                cuenta_bancaria: 'Banco',
+                yape: 'Yape',
+                plin: 'Plin',
+                codigo_pago: 'Código',
+                otro: 'Otro'
+            };
+            for (const m of metodos) {
                 const d = document.createElement('div');
-                d.className = l.startsWith('CCI:') ? 'font-mono text-[11px] text-slate-600' : 'text-xs';
-                d.textContent = l;
+                d.className = 'text-xs text-slate-700';
+                const pref = m.tipo === 'cuenta_bancaria'
+                    ? (m.banco || 'Banco')
+                    : (etiquetasTipo[m.tipo] || 'Otro');
+                const partes = [pref, m.numero].filter(Boolean).join(' · ');
+                d.textContent = partes + (m.cci ? ` (CCI: ${m.cci})` : '');
+                if (m.cci) d.classList.add('font-mono', 'text-[11px]');
                 tdBanco.append(d);
             }
 
@@ -160,6 +173,80 @@ window.ProveedoresModule = (() => {
         }
     }
 
+    function agregarFilaMetodo(m = {}) {
+        const cont = el('prov-metodos-lista');
+        if (!cont) return;
+        if (cont.children.length >= 10) {
+            return Toast.warning('Puedes agregar hasta 10 métodos de pago por proveedor.');
+        }
+        const row = document.createElement('div');
+        row.className = 'prov-metodo-row p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-2';
+        const tipoInit = m.tipo || 'cuenta_bancaria';
+        row.innerHTML = `
+            <div class="flex items-center gap-1.5">
+                <select class="pm-tipo flex-1 px-2 py-1.5 rounded border border-slate-300 bg-white text-xs text-slate-900 font-medium">
+                    <option value="cuenta_bancaria">Cuenta bancaria</option>
+                    <option value="yape">Yape</option>
+                    <option value="plin">Plin</option>
+                    <option value="codigo_pago">Código de pago / Referencia</option>
+                </select>
+                <button type="button" class="pm-quitar px-2 py-1 rounded text-rose-600 hover:bg-rose-50 text-xs font-bold" title="Quitar método">×</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 pm-campos">
+                <input type="text" class="pm-banco px-2.5 py-1.5 rounded border border-slate-300 bg-white text-xs text-slate-900" maxlength="80" placeholder="BCP / BBVA / Interbank">
+                <input type="text" class="pm-numero px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono text-xs text-slate-900" maxlength="60" placeholder="N° Cuenta">
+            </div>
+            <input type="text" class="pm-cci w-full px-2.5 py-1.5 rounded border border-slate-300 bg-white font-mono text-xs text-slate-900" maxlength="20" inputmode="numeric" placeholder="CCI (20 dígitos, opcional)">
+        `;
+
+        const selTipo = row.querySelector('.pm-tipo');
+        const inpBanco = row.querySelector('.pm-banco');
+        const inpNum = row.querySelector('.pm-numero');
+        const inpCci = row.querySelector('.pm-cci');
+        const btnQuitar = row.querySelector('.pm-quitar');
+
+        selTipo.value = tipoInit;
+        inpBanco.value = m.banco || '';
+        inpNum.value = m.numero || '';
+        inpCci.value = m.cci || '';
+
+        const ajustarCampos = () => {
+            const t = selTipo.value;
+            const esBilletera = t === 'yape' || t === 'plin';
+            const esCodigo = t === 'codigo_pago';
+            inpBanco.classList.toggle('hidden', esBilletera);
+            inpCci.classList.toggle('hidden', esBilletera || esCodigo);
+            inpNum.classList.toggle('col-span-2', esBilletera);
+            inpBanco.placeholder = esCodigo ? 'Servicio / Entidad' : 'BCP / BBVA / Interbank';
+            inpNum.placeholder = esBilletera ? 'N° Celular (9 dígitos)' : (esCodigo ? 'Código de pago' : 'N° Cuenta');
+        };
+        ajustarCampos();
+        selTipo.onchange = ajustarCampos;
+        inpCci.addEventListener('input', e => {
+            e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20);
+        });
+        btnQuitar.onclick = () => row.remove();
+        cont.append(row);
+    }
+
+    function leerMetodosForm() {
+        const cont = el('prov-metodos-lista');
+        if (!cont) return { metodos: [] };
+        const metodos = [];
+        for (const row of cont.querySelectorAll('.prov-metodo-row')) {
+            const tipo = row.querySelector('.pm-tipo')?.value || 'cuenta_bancaria';
+            const banco = (row.querySelector('.pm-banco')?.value || '').trim();
+            const numero = (row.querySelector('.pm-numero')?.value || '').trim();
+            const cci = (row.querySelector('.pm-cci')?.value || '').replace(/\D/g, '').trim();
+            if (!banco && !numero && !cci) continue;
+            if (cci && !/^\d{20}$/.test(cci)) {
+                return { error: 'El CCI debe tener exactamente 20 dígitos numéricos.' };
+            }
+            metodos.push({ tipo, banco, numero, cci });
+        }
+        return { metodos };
+    }
+
     function llenarForm(p) {
         el('prov-form-id').value = p.id;
         el('prov-form-titulo').textContent = `Editar proveedor`;
@@ -168,10 +255,18 @@ window.ProveedoresModule = (() => {
         el('prov-comercial').value = p.nombre_comercial || '';
         el('prov-correo').value = p.correo || '';
         el('prov-telefono').value = p.telefono || '';
-        el('prov-banco').value = p.banco || '';
-        el('prov-cuenta').value = p.numero_cuenta || '';
-        el('prov-cci').value = p.cci || '';
-        el('prov-ref').value = p.codigo_pago_referencia || '';
+
+        const cont = el('prov-metodos-lista');
+        if (cont) {
+            cont.replaceChildren();
+            const lista = Array.isArray(p.metodos_pago) && p.metodos_pago.length
+                ? p.metodos_pago
+                : ((p.banco || p.numero_cuenta || p.cci || p.codigo_pago_referencia)
+                    ? [{ tipo: 'cuenta_bancaria', banco: p.banco, numero: p.numero_cuenta || p.codigo_pago_referencia, cci: p.cci }]
+                    : [{}]);
+            lista.forEach(m => agregarFilaMetodo(m));
+        }
+
         el('btn-prov-cancelar').classList.remove('hidden');
         el('btn-prov-guardar').textContent = 'Actualizar proveedor';
     }
@@ -180,6 +275,11 @@ window.ProveedoresModule = (() => {
         el('prov-form-id').value = '';
         el('prov-form-titulo').textContent = 'Nuevo proveedor';
         el('form-proveedor-admin')?.reset();
+        const cont = el('prov-metodos-lista');
+        if (cont) {
+            cont.replaceChildren();
+            agregarFilaMetodo();
+        }
         el('btn-prov-cancelar')?.classList.add('hidden');
         if (el('btn-prov-guardar')) el('btn-prov-guardar').textContent = 'Guardar proveedor';
     }
@@ -206,6 +306,10 @@ window.ProveedoresModule = (() => {
         el('buscador-proveedores')?.addEventListener('input', renderTabla);
         el('filtro-estado-proveedores')?.addEventListener('change', renderTabla);
         el('btn-prov-cancelar')?.addEventListener('click', resetForm);
+        el('btn-prov-add-metodo')?.addEventListener('click', () => agregarFilaMetodo());
+        if (el('prov-metodos-lista') && !el('prov-metodos-lista').children.length) {
+            agregarFilaMetodo();
+        }
 
         const esDocProvValido = (v) => (/^\d{8}$/.test(v) && !/^0+$/.test(v)) || validarRucSunatCliente(v);
 
@@ -255,9 +359,6 @@ window.ProveedoresModule = (() => {
                 consultarRucProv(true);
             }
         });
-        el('prov-cci')?.addEventListener('input', e => {
-            e.target.value = e.target.value.replace(/\D/g, '').slice(0, 20);
-        });
 
         const form = el('form-proveedor-admin');
         if (form) {
@@ -267,10 +368,8 @@ window.ProveedoresModule = (() => {
                 if (!esDocProvValido(ruc)) {
                     return Toast.error('Documento inválido. Ingresa un DNI (8 dígitos) o un RUC SUNAT válido (11 dígitos).');
                 }
-                const cci = el('prov-cci').value.trim();
-                if (cci && !/^\d{20}$/.test(cci)) {
-                    return Toast.error('El CCI debe tener exactamente 20 dígitos numéricos.');
-                }
+                const lectura = leerMetodosForm();
+                if (lectura.error) return Toast.error(lectura.error);
 
                 const id = el('prov-form-id').value;
                 const payload = {
@@ -279,10 +378,7 @@ window.ProveedoresModule = (() => {
                     nombre_comercial: el('prov-comercial').value.trim(),
                     correo: el('prov-correo').value.trim(),
                     telefono: el('prov-telefono').value.trim(),
-                    banco: el('prov-banco').value.trim(),
-                    numero_cuenta: el('prov-cuenta').value.trim(),
-                    cci,
-                    codigo_pago_referencia: el('prov-ref').value.trim()
+                    metodos_pago: lectura.metodos
                 };
 
                 const btn = el('btn-prov-guardar');

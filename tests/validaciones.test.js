@@ -513,14 +513,22 @@ test('Consulta RUC/DNI local y configuración de token SUNAT/RENIEC', async () =
     assert.equal(delTok.status, 200);
     assert.equal((await delTok.json()).disponible, false);
 
-    // Registro de proveedor con DNI (8 dígitos) y consulta local sin gastar cuota externa
+    // Registro de proveedor con DNI (8 dígitos), múltiples métodos de pago y consulta local sin gastar cuota externa
     const dniProvRes = await api('proveedores', {
         ruc: '44085317',
         razon_social: 'LEONARDO LOPEZ ELSA DIONICIA',
         nombre_comercial: 'ELSABROSO',
-        telefono: '937090606'
+        telefono: '937090606',
+        metodos_pago: [
+            { tipo: 'cuenta_bancaria', banco: 'BCP', numero: '191-9988776-0-11', cci: '00219100998877601122' },
+            { tipo: 'yape', numero: '937090606' }
+        ]
     }, gerente, 'POST');
     assert.equal(dniProvRes.status, 201);
+    const dniProvData = await dniProvRes.json();
+    assert.equal(dniProvData.proveedor.metodos_pago.length, 2);
+    assert.equal(dniProvData.proveedor.banco, 'BCP');
+    assert.equal(dniProvData.proveedor.metodos_pago[1].tipo, 'yape');
 
     const dniLookup = await api('proveedores/consultar/44085317', null, asistente);
     assert.equal(dniLookup.status, 200);

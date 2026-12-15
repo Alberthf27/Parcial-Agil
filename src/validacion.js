@@ -80,15 +80,66 @@ function proveedor(body) {
     if (cciRaw) {
         exigir(/^\d{20}$/.test(cciRaw), 'El CCI debe tener exactamente 20 dígitos numéricos.');
     }
-    const cci = cciRaw || null;
+    let cci = cciRaw || null;
 
     const refRaw = typeof body.codigo_pago_referencia === 'string' ? body.codigo_pago_referencia.trim() : '';
     if (refRaw) {
         exigir(refRaw.length <= 60 && /^[A-Za-z0-9 ._\-/]+$/.test(refRaw), 'Código de pago / referencia inválido.');
     }
-    const codigo_pago_referencia = refRaw || null;
+    let codigo_pago_referencia = refRaw || null;
 
-    return { ruc, razon_social, nombre_comercial, correo, telefono, banco, numero_cuenta, cci, codigo_pago_referencia };
+    const TIPOS_METODO = new Set(['cuenta_bancaria', 'yape', 'plin', 'codigo_pago', 'otro']);
+    const metodos_pago = [];
+    if (Array.isArray(body.metodos_pago)) {
+        exigir(body.metodos_pago.length <= 10, 'Puedes registrar hasta 10 métodos de pago por proveedor.');
+        for (const m of body.metodos_pago) {
+            if (!m || typeof m !== 'object') continue;
+            const tipo = TIPOS_METODO.has(m.tipo) ? m.tipo : 'cuenta_bancaria';
+            const entidad = typeof m.banco === 'string' ? m.banco.trim().slice(0, 80) : '';
+            const num = typeof m.numero === 'string' ? m.numero.trim().slice(0, 60) : '';
+            const mCci = typeof m.cci === 'string' ? m.cci.replace(/[\s\-]/g, '').trim() : '';
+            if (!entidad && !num && !mCci) continue;
+            exigir(!/[<>]/.test(entidad) && !/[<>]/.test(num), 'Caracteres inválidos en método de pago.');
+            if (mCci) exigir(/^\d{20}$/.test(mCci), 'El CCI debe tener exactamente 20 dígitos numéricos.');
+            metodos_pago.push({
+                tipo,
+                banco: entidad || null,
+                numero: num || null,
+                cci: mCci || null
+            });
+        }
+    }
+
+    let bancoFinal = banco;
+    let cuentaFinal = numero_cuenta;
+    if (!metodos_pago.length && (bancoFinal || cuentaFinal || cci || codigo_pago_referencia)) {
+        metodos_pago.push({
+            tipo: bancoFinal || cuentaFinal || cci ? 'cuenta_bancaria' : 'codigo_pago',
+            banco: bancoFinal,
+            numero: cuentaFinal || codigo_pago_referencia,
+            cci
+        });
+    } else if (metodos_pago.length) {
+        const primeroBanco = metodos_pago.find(m => m.tipo === 'cuenta_bancaria') || metodos_pago[0];
+        if (!bancoFinal && primeroBanco.banco) bancoFinal = primeroBanco.banco;
+        if (!cuentaFinal && primeroBanco.numero) cuentaFinal = primeroBanco.numero;
+        if (!cci && primeroBanco.cci) cci = primeroBanco.cci;
+        const primeroCod = metodos_pago.find(m => m.tipo === 'codigo_pago');
+        if (!codigo_pago_referencia && primeroCod?.numero) codigo_pago_referencia = primeroCod.numero;
+    }
+
+    return {
+        ruc,
+        razon_social,
+        nombre_comercial,
+        correo,
+        telefono,
+        banco: bancoFinal,
+        numero_cuenta: cuentaFinal,
+        cci,
+        codigo_pago_referencia,
+        metodos_pago
+    };
 }
 
 // Perú mantiene UTC-5 todo el año.
