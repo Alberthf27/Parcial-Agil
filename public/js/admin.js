@@ -215,11 +215,11 @@ window.AdminModules = (() => {
             const cfg = await api('/api/deudas/smtp');
             if (estado) {
                 estado.textContent = cfg.disponible
-                    ? `SMTP activo (${cfg.origen === 'web' ? 'Configurado en web' : 'Variables del servidor'})`
-                    : 'SMTP sin configurar';
+                    ? `Activo · ${cfg.origen === 'web' ? 'Web' : 'Servidor'}`
+                    : 'Sin configurar';
                 estado.className = cfg.disponible
-                    ? 'text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800'
-                    : 'text-xs font-semibold px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800';
+                    ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
+                    : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 whitespace-nowrap shrink-0';
             }
             if (el('smtp-host')) el('smtp-host').value = cfg.host || 'smtp.gmail.com';
             if (el('smtp-port')) el('smtp-port').value = cfg.port || 587;
@@ -231,7 +231,7 @@ window.AdminModules = (() => {
             if (el('smtp-from')) el('smtp-from').value = cfg.from || '';
             if (el('smtp-destinatario')) el('smtp-destinatario').value = cfg.destinatario || '';
         } catch (err) {
-            if (estado) estado.textContent = 'No se pudo leer estado SMTP.';
+            if (estado) estado.textContent = 'Sin configurar';
         }
     }
 
@@ -241,11 +241,11 @@ window.AdminModules = (() => {
             const cfg = await api('/api/proveedores/consulta-config');
             if (badge) {
                 badge.textContent = cfg.disponible
-                    ? `Activo (${cfg.origen === 'web' ? 'Token web' : 'Servidor'})`
-                    : 'Solo búsqueda local';
+                    ? `Activo · ${cfg.origen === 'web' ? 'Web' : 'Servidor'}`
+                    : 'Solo local';
                 badge.className = cfg.disponible
-                    ? 'text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800'
-                    : 'text-xs font-semibold px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700';
+                    ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
+                    : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 whitespace-nowrap shrink-0';
             }
             const input = el('consulta-doc-token');
             if (input) {

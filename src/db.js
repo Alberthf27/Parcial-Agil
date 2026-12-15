@@ -35,7 +35,7 @@ async function initDatabase() {
           FROM (VALUES ('gerente', $1::text, 'Carlos Mendoza'),
                        ('asistente', $2::text, 'Ana Morales')) AS demo(rol, clave, nombre)
           WHERE NOT EXISTS (SELECT FROM usuarios)`, ['gerente123', 'asistente123']],
-        [`INSERT INTO obligaciones (categoria, tipo_comprobante, descripcion, beneficiario,
+        ...(process.env.DB_SEED_SAMPLES === 'false' ? [] : [[`INSERT INTO obligaciones (categoria, tipo_comprobante, descripcion, beneficiario,
              ruc_beneficiario, monto, fecha_emision, fecha_vencimiento, cuota_info, estado,
              fecha_pago, nro_operacion, comprobante_url, comprobante_tipo, motivo_anulacion, creado_por)
           SELECT categoria, tipo_comprobante, descripcion, beneficiario, ruc_beneficiario,
@@ -43,7 +43,7 @@ async function initDatabase() {
              nro_operacion, comprobante_url, comprobante_tipo, motivo_anulacion,
              (SELECT id FROM usuarios WHERE username = 'asistente')
           FROM json_populate_recordset(NULL::obligaciones, $1::json)
-          WHERE NOT EXISTS (SELECT FROM obligaciones)`, [JSON.stringify(getSampleObligaciones())]]
+          WHERE NOT EXISTS (SELECT FROM obligaciones)`, [JSON.stringify(getSampleObligaciones())]]])
     ];
 
     if (process.env.DB_AUTO_MIGRATE === 'false') {

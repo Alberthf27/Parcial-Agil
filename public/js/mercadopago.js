@@ -190,15 +190,13 @@ window.PagoMP = (() => {
             configActual = await api('config');
             const estadoCreds = el('creds-estado');
             if (estadoCreds) {
-                const origenTxt = configActual.origen === 'web' ? 'Guardadas en web' : 'Variables del servidor';
+                const origenTxt = configActual.origen === 'web' ? 'Web' : 'Servidor';
                 estadoCreds.textContent = configActual.habilitado
-                    ? (configActual.sandbox
-                        ? `PRUEBA activa (${origenTxt}) · Sin cobros reales`
-                        : `PRODUCCIÓN activa (${origenTxt}) · Cobros reales`)
-                    : 'Sin credenciales de Mercado Pago configuradas.';
+                    ? (configActual.sandbox ? `Prueba · ${origenTxt}` : `Producción · ${origenTxt}`)
+                    : 'Sin configurar';
                 estadoCreds.className = configActual.habilitado
-                    ? 'text-xs font-semibold px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-800'
-                    : 'text-xs font-semibold px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-amber-800';
+                    ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
+                    : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 whitespace-nowrap shrink-0';
             }
 
             const form = el('form-ajustes');
