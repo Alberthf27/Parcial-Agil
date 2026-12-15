@@ -252,6 +252,76 @@ router.post('/', manejar(async (req,res) => {
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
 }));
 
+// POST /api/obligaciones/importar — Importación masiva atómica desde Excel / CSV / Matriz
+router.post('/importar', manejar(async (req, res) => {
+    const registros = req.body?.registros;
+    exigir(Array.isArray(registros) && registros.length > 0, 'Envía al menos una obligación para importar.');
+    exigir(registros.length <= 500, 'Puedes importar hasta 500 obligaciones por lote.');
+
+    const hoy = valid.ahoraPeru().slice(0, 10);
+    const filasValidadas = [];
+    for (let i = 0; i < registros.length; i++) {
+        const raw = registros[i] || {};
+        const vence = String(raw.fecha_vencimiento || '').trim();
+        let emision = String(raw.fecha_emision || '').trim();
+        if (!emision && vence) {
+            emision = vence <= hoy ? vence : hoy;
+        }
+        if (emision && vence && emision > vence) {
+            emision = vence <= hoy ? vence : hoy;
+        }
+        try {
+            const catItem = raw.categoria || 'proveedores';
+            const rawCuota = typeof raw.cuota_info === 'string' ? raw.cuota_info.trim() : '';
+            const mCuota = /^(?:cuota )?(\d{1,3})(?: de |\/)(\d{1,3})$/i.exec(rawCuota);
+            const cuotaValida = (catItem === 'prestamo' && mCuota && +mCuota[1] > 0 && +mCuota[1] <= +mCuota[2])
+                ? rawCuota
+                : null;
+            const lista = valid.obligaciones({
+                categoria: catItem,
+                tipo_comprobante: raw.tipo_comprobante || 'Recibo Servicios Públicos',
+                descripcion: raw.descripcion,
+                beneficiario: raw.beneficiario,
+                ruc_beneficiario: raw.ruc_beneficiario,
+                proveedor_id: raw.proveedor_id || null,
+                monto: raw.monto,
+                fecha_emision: emision,
+                fecha_vencimiento: vence,
+                cuota_info: cuotaValida,
+                serie: raw.serie || null,
+                numero: raw.numero || null,
+                tipo_programacion: 'unico'
+            });
+            filasValidadas.push(...lista);
+        } catch (err) {
+            exigir(false, `Registro #${i + 1} (${String(raw.descripcion || 'sin concepto').slice(0, 40)}): ${err.message}`, 400);
+        }
+    }
+
+    const creadas = (await db.crear(filasValidadas, req.session.usuario.id)).map(enrichObligacionWithSemaforo);
+    const totalImporte = creadas.reduce((acc, o) => acc + Number(o.monto || 0), 0);
+
+    const venceHoy = creadas.find(o => o.fecha_vencimiento === hoy);
+    if (venceHoy) {
+        const detallePush = `${venceHoy.beneficiario} · ${venceHoy.descripcion} (S/ ${Number(venceHoy.monto).toFixed(2)})`;
+        require('../avisos').notificarHoy(detallePush).catch(() => console.warn('No se pudo enviar aviso de vencimiento.'));
+    }
+
+    await auditoria.registrar(
+        req,
+        'deuda.importada',
+        `Importación Excel/CSV · ${creadas.length} obligaciones · Total S/ ${totalImporte.toFixed(2)}`
+    );
+
+    res.status(201).json({
+        ok: true,
+        total: creadas.length,
+        monto_total: Math.round(totalImporte * 100) / 100,
+        mensaje: `Se importaron ${creadas.length} obligaciones (S/ ${totalImporte.toFixed(2)}).`,
+        obligaciones: creadas
+    });
+}));
+
 router.get('/:id/comprobante', manejar(async (req,res) => {
     const archivo = await db.comprobante(Number(req.params.id));
     exigir(archivo, 'Comprobante no encontrado.', 404);

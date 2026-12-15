@@ -318,13 +318,20 @@
                             </div>
 
                             <div class="flex items-center gap-2 w-full md:w-auto justify-end">
-                                <button type="button" id="btn-refresh-asistente" class="p-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 transition-subtle flex items-center justify-center shadow-xs" title="Actualizar registros">
+                                <button type="button" id="btn-refresh-asistente" class="p-1.5 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition-subtle flex items-center justify-center shadow-xs" title="Actualizar registros">
                                     <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                                </button>
+
+                                <button type="button" id="btn-open-modal-importar"
+                                    class="border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                                    title="Importar masivamente desde Excel, CSV o cuadro de doble entrada">
+                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                    <span>Importar Excel</span>
                                 </button>
 
                                 <!-- Botón Primario: Nuevo -->
                                 <button type="button" id="btn-open-modal-crear"
-                                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs">
+                                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap">
                                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                                     <span>Nuevo</span>
                                 </button>
@@ -986,19 +993,19 @@
                 <!-- MÓDULO 6: GESTIÓN DE USUARIOS Y CUENTAS    -->
                 <!-- ========================================== -->
                 <section id="module-usuarios" class="hidden flex-1 overflow-y-auto">
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-6xl">
-                        <div class="lg:col-span-2 bento-card overflow-hidden flex flex-col">
-                            <div class="p-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-6xl items-start">
+                        <div class="lg:col-span-2 bento-card overflow-hidden flex flex-col h-fit">
+                            <div class="p-3.5 border-b border-slate-300 bg-slate-100/80 flex items-center justify-between">
                                 <h2 class="text-sm font-bold text-slate-900">Cuentas Registradas</h2>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left dense-table text-slate-800">
-                                    <thead class="bg-slate-50">
+                                    <thead>
                                         <tr>
-                                            <th>Usuario</th>
+                                            <th class="w-32">Usuario</th>
                                             <th>Nombre Completo</th>
                                             <th class="w-24">Rol</th>
-                                            <th class="w-32">Creado</th>
+                                            <th class="w-40">Creado</th>
                                             <th class="w-36 text-center">Acciones</th>
                                         </tr>
                                     </thead>
@@ -1866,11 +1873,225 @@
             <button type="button" aria-label="Quitar detalle" title="Quitar detalle">×</button>
         </div>
     </template>
+    <!-- ========================================== -->
+    <!-- MODAL: IMPORTADOR FLEXIBLE EXCEL / CSV     -->
+    <!-- ========================================== -->
+    <div id="modal-importar-excel" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5 modal-backdrop">
+        <div class="bg-white rounded-xl shadow-2xl max-w-5xl w-full overflow-hidden border border-slate-400 ring-1 ring-slate-900/15 max-h-[94vh] flex flex-col">
+            <div class="px-5 py-3 border-b border-slate-300 flex items-center justify-between bg-slate-100">
+                <div class="flex items-center gap-2">
+                    <span class="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></span>
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-900">Importar desde Excel / CSV</h3>
+                        <p class="text-[11px] text-slate-600">Admite cuadros de doble entrada (meses en columnas), tablas planas, .xlsx, .xls, .csv o pegar directo de Excel.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close-modal text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-200">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="p-4 md:p-5 space-y-4 overflow-y-auto flex-1 text-xs">
+                <!-- PASO 1: FUENTE (Archivo o Pegar) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-300">
+                    <div class="lg:col-span-5 space-y-2">
+                        <label class="block font-bold uppercase text-[11px] text-slate-700">1. Subir archivo (.xlsx, .xls, .csv)</label>
+                        <input id="imp-archivo" type="file" accept=".xlsx,.xls,.ods,.csv,.tsv,.txt"
+                            class="w-full text-xs text-slate-700 file:mr-2 file:py-1.5 file:px-3 file:rounded file:border file:border-slate-400 file:bg-white file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100 cursor-pointer">
+                        <div id="imp-hoja-wrap" class="hidden flex items-center gap-2">
+                            <label for="imp-hoja" class="font-semibold text-slate-700 shrink-0">Hoja:</label>
+                            <select id="imp-hoja" class="flex-1 px-2.5 py-1.5 rounded border text-xs"></select>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <div class="flex items-center gap-1.5">
+                                <label for="imp-sep" class="font-semibold text-slate-700">Separador:</label>
+                                <select id="imp-sep" class="px-2 py-1 rounded border text-xs">
+                                    <option value="auto">Auto</option>
+                                    <option value="\t">Tab (Excel)</option>
+                                    <option value=";">Punto y coma (;)</option>
+                                    <option value=",">Coma (,)</option>
+                                    <option value="|">Barra (|)</option>
+                                </select>
+                            </div>
+                            <button type="button" id="btn-imp-ejemplo" class="ml-auto px-2.5 py-1 rounded border border-slate-400 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700">
+                                Probar ejemplo matriz
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-7 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label for="imp-texto" class="font-bold uppercase text-[11px] text-slate-700">O pega directo desde Excel / Sheets (Ctrl+V)</label>
+                            <button type="button" id="btn-imp-limpiar" class="text-[11px] font-semibold text-slate-600 hover:text-rose-700">Limpiar</button>
+                        </div>
+                        <textarea id="imp-texto" rows="4" placeholder="Copia cualquier rango de celdas en Excel y pégalo aquí..."
+                            class="w-full px-3 py-2 rounded border font-mono text-[11px] text-slate-900"></textarea>
+                    </div>
+                </div>
+
+                <!-- PASO 2: CONFIGURACIÓN (aparece al cargar datos) -->
+                <div id="imp-config-wrap" class="hidden space-y-4">
+                    <!-- Barra de modo + rango de filas -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-300 items-end">
+                        <div class="md:col-span-4">
+                            <label class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Formato del Excel</label>
+                            <div class="grid grid-cols-2 gap-1 p-1 rounded bg-slate-200 border border-slate-300">
+                                <button type="button" id="imp-modo-matriz" class="py-1.5 px-2 rounded text-xs font-semibold bg-slate-900 text-white">Matriz (meses)</button>
+                                <button type="button" id="imp-modo-lista" class="py-1.5 px-2 rounded text-xs font-semibold text-slate-700 hover:text-slate-900">Lista (filas)</button>
+                            </div>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="imp-fila-header" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Fila títulos</label>
+                            <input id="imp-fila-header" type="number" min="0" value="1" class="w-full px-2.5 py-1.5 rounded border font-mono text-xs">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="imp-fila-desde" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Desde fila</label>
+                            <input id="imp-fila-desde" type="number" min="1" value="2" class="w-full px-2.5 py-1.5 rounded border font-mono text-xs">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label for="imp-fila-hasta" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Hasta fila</label>
+                            <input id="imp-fila-hasta" type="number" min="1" value="2" class="w-full px-2.5 py-1.5 rounded border font-mono text-xs">
+                        </div>
+                        <div class="md:col-span-2 flex flex-col gap-1 pb-0.5">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-800">
+                                <input id="imp-omitir-totales" type="checkbox" checked class="w-3.5 h-3.5 accent-blue-600">
+                                <span>Omitir totales</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-800">
+                                <input id="imp-omitir-ceros" type="checkbox" checked class="w-3.5 h-3.5 accent-blue-600">
+                                <span>Omitir ceros</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- MODO MATRIZ: Doble entrada -->
+                    <div id="imp-panel-matriz" class="space-y-3 p-3.5 rounded-lg bg-white border border-slate-300">
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                            <div class="md:col-span-3">
+                                <label for="imp-mat-concepto" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Columna Concepto *</label>
+                                <select id="imp-mat-concepto" class="w-full px-2.5 py-1.5 rounded border text-xs"></select>
+                            </div>
+                            <div class="md:col-span-3">
+                                <label for="imp-mat-benef" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Columna Beneficiario</label>
+                                <select id="imp-mat-benef" class="w-full px-2.5 py-1.5 rounded border text-xs"></select>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="imp-mat-ruc" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Columna RUC/DNI</label>
+                                <select id="imp-mat-ruc" class="w-full px-2.5 py-1.5 rounded border text-xs"></select>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="imp-mat-anio" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Año base</label>
+                                <input id="imp-mat-anio" type="number" min="2020" max="2035" value="2026" class="w-full px-2.5 py-1.5 rounded border font-mono text-xs">
+                            </div>
+                            <div class="md:col-span-2">
+                                <label for="imp-mat-dia" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Día vencimiento</label>
+                                <select id="imp-mat-dia" class="w-full px-2.5 py-1.5 rounded border text-xs">
+                                    <option value="fin">Fin de mes</option>
+                                    <option value="1">Día 01</option>
+                                    <option value="5">Día 05</option>
+                                    <option value="10">Día 10</option>
+                                    <option value="15">Día 15</option>
+                                    <option value="20">Día 20</option>
+                                    <option value="25">Día 25</option>
+                                    <option value="28">Día 28</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold uppercase text-[10px] text-slate-700">Columnas de montos/meses a importar (desmarca para omitir):</span>
+                                <div class="flex gap-2">
+                                    <button type="button" id="btn-imp-cols-todas" class="text-[11px] font-semibold text-blue-700 hover:underline">Marcar meses</button>
+                                    <button type="button" id="btn-imp-cols-ninguna" class="text-[11px] font-semibold text-slate-600 hover:underline">Desmarcar todas</button>
+                                </div>
+                            </div>
+                            <div id="imp-mat-columnas" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-40 overflow-y-auto p-2 rounded bg-slate-50 border border-slate-300"></div>
+                        </div>
+                    </div>
+
+                    <!-- MODO LISTA: 1 fila = 1 deuda -->
+                    <div id="imp-panel-lista" class="hidden space-y-2 p-3.5 rounded-lg bg-white border border-slate-300">
+                        <span class="block font-bold uppercase text-[10px] text-slate-700">Asigna cada columna del Excel (elige "Omitir" en las columnas que no necesites):</span>
+                        <div id="imp-lista-mapeo" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-48 overflow-y-auto p-2 rounded bg-slate-50 border border-slate-300"></div>
+                    </div>
+
+                    <!-- VALORES POR DEFECTO (cuando el Excel no trae RUC / Categoría / Beneficiario) -->
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 p-3.5 rounded-lg bg-slate-50 border border-slate-300 items-end">
+                        <div class="md:col-span-3">
+                            <label for="imp-def-categoria" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Categoría por defecto</label>
+                            <select id="imp-def-categoria" class="w-full px-2.5 py-1.5 rounded border text-xs">
+                                <option value="prestamo">Préstamo Bancario / Interés Compuesto</option>
+                                <option value="proveedores">Proveedores / Insumos</option>
+                                <option value="servicio">Servicios Básicos</option>
+                                <option value="impuesto">Impuestos / SUNAT</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-3">
+                            <label for="imp-def-benef" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Beneficiario si falta</label>
+                            <input id="imp-def-benef" type="text" placeholder="Usar mismo concepto si vacío" class="w-full px-2.5 py-1.5 rounded border text-xs">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label for="imp-def-ruc" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">RUC/DNI por defecto *</label>
+                            <input id="imp-def-ruc" type="text" maxlength="11" value="20100047218" placeholder="20100047218" class="w-full px-2.5 py-1.5 rounded border font-mono text-xs">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label for="imp-def-comprobante" class="block font-bold uppercase text-[10px] text-slate-700 mb-1">Comprobante por defecto</label>
+                            <select id="imp-def-comprobante" class="w-full px-2.5 py-1.5 rounded border text-xs">
+                                <option value="Cronograma Bancario">Cronograma Bancario</option>
+                                <option value="Recibo Servicios Públicos">Recibo / Sin factura</option>
+                                <option value="Declaración Jurada PDT">Declaración Jurada PDT</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- VISTA PREVIA -->
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div id="imp-resumen" class="text-xs font-semibold text-slate-800">Sin filas listas.</div>
+                            <span id="imp-alerta" class="text-xs font-medium text-amber-800"></span>
+                        </div>
+                        <div class="max-h-52 overflow-auto rounded-lg border border-slate-300">
+                            <table class="w-full text-left dense-table text-slate-800">
+                                <thead>
+                                    <tr>
+                                        <th class="w-24">Vence</th>
+                                        <th>Concepto</th>
+                                        <th>Beneficiario</th>
+                                        <th class="w-28">RUC / DNI</th>
+                                        <th class="w-24">Categoría</th>
+                                        <th class="w-28 text-right">Importe</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="imp-preview-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 border-t border-slate-300 bg-slate-100 flex items-center justify-between gap-3">
+                <span class="text-[11px] text-slate-600">Limpieza automática: quita S/, $, comas de miles y convierte fechas de Excel.</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn-close-modal px-4 py-2 rounded-lg border border-slate-400 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-200">
+                        Cancelar
+                    </button>
+                    <button type="button" id="btn-imp-confirmar" disabled
+                        class="px-5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold shadow-xs">
+                        Importar obligaciones
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/vendor/xlsx.js"></script>
     <script src="/js/desglose.js"></script>
     <script src="/js/api.js"></script>
     <script src="/js/proveedores.js"></script>
     <script src="/js/auth.js"></script>
     <script src="/js/asistente.js"></script>
+    <script src="/js/importador.js"></script>
     <script src="/js/gerente.js"></script>
     <script src="/js/deudas.js"></script>
     <script src="/js/mercadopago.js"></script>

@@ -22,11 +22,12 @@ app.use(session({
     cookie:{httpOnly:true, sameSite:'lax', maxAge:8*3600000, secure:'auto'}
 }));
 app.use(morgan('dev'));
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Servir archivos estáticos del frontend
 app.get('/vendor/lucide.js', (req, res) => res.sendFile(path.join(__dirname, '../node_modules/lucide/dist/umd/lucide.min.js')));
+app.get('/vendor/xlsx.js', (req, res) => res.sendFile(path.join(__dirname, '../node_modules/xlsx/dist/xlsx.full.min.js')));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 function autenticado(req,res,next) {

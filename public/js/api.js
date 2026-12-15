@@ -100,6 +100,15 @@ const API = {
         return await res.json();
     },
 
+    importarObligaciones: async (registros) => {
+        const res = await solicitar('/api/obligaciones/importar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ registros })
+        });
+        return await res.json();
+    },
+
     pagarObligacion: async (id, formData) => {
         const res = await solicitar(`/api/obligaciones/${id}/pagar`, {
             method: 'POST',

@@ -26,8 +26,10 @@ window.AdminModules = (() => {
 
     const ETIQUETAS_ACCION = {
         'pago.mercadopago': { texto: 'Pago Tarjeta (MP)', clase: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
+        'pago.mercadopago.reconciliado': { texto: 'Pago Conciliado (MP)', clase: 'bg-teal-100 text-teal-800 border-teal-200' },
         'pago.voucher': { texto: 'Pago con Voucher', clase: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
         'deuda.creada': { texto: 'Deuda creada', clase: 'bg-blue-50 text-blue-700 border-blue-200' },
+        'deuda.importada': { texto: 'Importación Excel', clase: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
         'deuda.recurrente': { texto: 'Deuda recurrente', clase: 'bg-violet-50 text-violet-700 border-violet-200' },
         'prestamo.creado': { texto: 'Préstamo creado', clase: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
         'deuda.editada': { texto: 'Deuda editada', clase: 'bg-amber-50 text-amber-800 border-amber-200' },

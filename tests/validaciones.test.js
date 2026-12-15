@@ -538,3 +538,55 @@ test('Consulta RUC/DNI local y configuración de token SUNAT/RENIEC', async () =
     assert.equal(dniData.nombre, 'LEONARDO LOPEZ ELSA DIONICIA');
 });
 
+test('Importación masiva Excel/CSV/Matriz (POST /api/obligaciones/importar)', async () => {
+    // Rechazar lote vacío
+    assert.equal((await api('obligaciones/importar', { registros: [] }, asistente, 'POST')).status, 400);
+
+    // Importar lote mixto (deuda vencida + mes actual + futura) como matriz de Excel
+    const hoy = ahoraPeru().slice(0, 10);
+    const impRes = await api('obligaciones/importar', {
+        registros: [
+            {
+                categoria: 'prestamo',
+                tipo_comprobante: 'Cronograma Bancario',
+                descripcion: 'Matriz Excel Cuota Oct',
+                beneficiario: 'BCP Empresas',
+                ruc_beneficiario: '20100047218',
+                monto: 1245.80,
+                fecha_vencimiento: '2026-10-31',
+                cuota_info: 'Oct-26'
+            },
+            {
+                categoria: 'prestamo',
+                tipo_comprobante: 'Cronograma Bancario',
+                descripcion: 'Matriz Excel Cuota Hoy',
+                beneficiario: 'BCP Empresas',
+                ruc_beneficiario: '20100047218',
+                monto: 1245.80,
+                fecha_vencimiento: hoy,
+                cuota_info: 'Dic-26'
+            },
+            {
+                categoria: 'proveedores',
+                tipo_comprobante: 'Recibo Servicios Públicos',
+                descripcion: 'Matriz Excel Cuota Futura',
+                beneficiario: 'Distribuidora Matriz',
+                ruc_beneficiario: '20131312955',
+                monto: 540.50,
+                fecha_vencimiento: '2027-02-28'
+            }
+        ]
+    }, gerente, 'POST');
+    assert.equal(impRes.status, 201);
+    const impData = await impRes.json();
+    assert.equal(impData.total, 3);
+    assert.equal(impData.monto_total, 3032.10);
+
+    // Verificar que las 2 exigibles (octubre vencida + hoy) salen por defecto y la futura 2027-02 se oculta
+    const vis = await (await api('obligaciones?q=Matriz%20Excel')).json();
+    assert.equal(vis.total, 2);
+    const fut = await (await api('obligaciones?vista=futuras&q=Matriz%20Excel')).json();
+    assert.equal(fut.total, 1);
+    assert.equal(fut.obligaciones[0].descripcion, 'Matriz Excel Cuota Futura');
+});
+
