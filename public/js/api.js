@@ -30,6 +30,31 @@ function formatFechaDDMMAA(isoStr) {
 }
 window.formatFechaDDMMAA = formatFechaDDMMAA;
 
+// Idempotencia de frontend: bloquea doble clic, muestra spinner y restaura siempre el botón
+window.conCarga = async function conCarga(btn, textoCarga, fn) {
+    if (btn) {
+        if (btn.dataset.busy === '1') return;
+        btn.dataset.busy = '1';
+        btn.disabled = true;
+        btn.classList.add('opacity-75', 'cursor-wait');
+        btn.dataset.origHtml = btn.innerHTML;
+        btn.innerHTML = `<span class="inline-flex items-center justify-center gap-2"><span class="btn-spinner" aria-hidden="true"></span><span>${textoCarga || 'Procesando...'}</span></span>`;
+    }
+    try {
+        return await fn();
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('opacity-75', 'cursor-wait');
+            if (btn.dataset.origHtml !== undefined) {
+                btn.innerHTML = btn.dataset.origHtml;
+                delete btn.dataset.origHtml;
+            }
+            delete btn.dataset.busy;
+        }
+    }
+};
+
 const API = {
     // 1. Autenticación
     login: async (username, password) => {

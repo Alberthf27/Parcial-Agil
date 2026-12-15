@@ -582,43 +582,46 @@ window.AsistenteModule = {
 
                 const identidad = leerIdentidad('crear', tipo_comprobante, ruc_beneficiario);
                 if (identidad.error) return mostrarAvisoCrear(identidad.error, 'error');
-                try {
-                    const payload = {
-                        detalles:Desglose.crear.leer(),
-                        ...identidad,
-                        categoria,
-                        tipo_comprobante,
-                        descripcion,
-                        beneficiario,
-                        ruc_beneficiario,
-                        proveedor_id,
-                        tipo_programacion: esRecurrente ? 'recurrente' : 'unico',
-                        ...(esRecurrente ? {
-                            frecuencia: selectFrecuencia?.value || 'mensual',
-                            cantidad_periodos: parseInt(inputPeriodos?.value, 10) || 2
-                        } : {}),
-                        monto,
-                        fecha_emision,
-                        fecha_vencimiento,
-                        cuota_info,
-                        generar_cuotas: esAutoCuotas,
-                        num_cuotas,
-                        tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
-                        tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
-                    };
-                    const res = await API.crearObligacion(payload);
+                const btnCrear = formCrear.querySelector('button[type="submit"]');
+                await window.conCarga(btnCrear, 'Guardando...', async () => {
+                    try {
+                        const payload = {
+                            detalles:Desglose.crear.leer(),
+                            ...identidad,
+                            categoria,
+                            tipo_comprobante,
+                            descripcion,
+                            beneficiario,
+                            ruc_beneficiario,
+                            proveedor_id,
+                            tipo_programacion: esRecurrente ? 'recurrente' : 'unico',
+                            ...(esRecurrente ? {
+                                frecuencia: selectFrecuencia?.value || 'mensual',
+                                cantidad_periodos: parseInt(inputPeriodos?.value, 10) || 2
+                            } : {}),
+                            monto,
+                            fecha_emision,
+                            fecha_vencimiento,
+                            cuota_info,
+                            generar_cuotas: esAutoCuotas,
+                            num_cuotas,
+                            tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
+                            tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
+                        };
+                        const res = await API.crearObligacion(payload);
 
-                    if (res.confirmar_razon_social) return avisoProveedor('crear',res);
-                    if (res.ok) {
-                        modalCrear.classList.add('hidden');
-                        window.Toast.success(res.mensaje || 'Obligación registrada con éxito en el sistema.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        mostrarAvisoCrear(res.mensaje || 'Error al registrar la obligación.', 'error');
+                        if (res.confirmar_razon_social) return avisoProveedor('crear',res);
+                        if (res.ok) {
+                            modalCrear.classList.add('hidden');
+                            window.Toast.success(res.mensaje || 'Obligación registrada con éxito en el sistema.');
+                            await AsistenteModule.cargarObligaciones();
+                        } else {
+                            mostrarAvisoCrear(res.mensaje || 'Error al registrar la obligación.', 'error');
+                        }
+                    } catch (err) {
+                        mostrarAvisoCrear('Error de conexión con el servidor.', 'error');
                     }
-                } catch (err) {
-                    mostrarAvisoCrear('Error de conexión con el servidor.', 'error');
-                }
+                });
             };
         }
 
@@ -704,29 +707,23 @@ window.AsistenteModule = {
                 formData.append('declaracion', String(checkDeclaracion.checked));
                 formData.append('comprobante', file);
 
-                btnSubmitPago.disabled = true;
-                btnSubmitPago.textContent = 'Certificando pago...';
-
-                try {
-                    const res = await API.pagarObligacion(id, formData);
-                    btnSubmitPago.disabled = false;
-                    btnSubmitPago.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i><span>Confirmar Pago al 100%</span>`;
-
-                    if (res.ok) {
-                        modalPagar.classList.add('hidden');
-                        formPagar.reset();
-                        previewPlaceholder.classList.remove('hidden');
-                        previewContainer.classList.add('hidden');
-                        window.Toast.success('Pago liquidado y comprobante archivado correctamente.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        window.Toast.error(res.mensaje || 'Error al procesar el pago.');
+                await window.conCarga(btnSubmitPago, 'Certificando...', async () => {
+                    try {
+                        const res = await API.pagarObligacion(id, formData);
+                        if (res.ok) {
+                            modalPagar.classList.add('hidden');
+                            formPagar.reset();
+                            previewPlaceholder.classList.remove('hidden');
+                            previewContainer.classList.add('hidden');
+                            window.Toast.success('Pago liquidado y comprobante archivado correctamente.');
+                            await AsistenteModule.cargarObligaciones();
+                        } else {
+                            window.Toast.error(res.mensaje || 'Error al procesar el pago.');
+                        }
+                    } catch (err) {
+                        window.Toast.error('Error de comunicación con el servidor.');
                     }
-                } catch (err) {
-                    btnSubmitPago.disabled = false;
-                    btnSubmitPago.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5"></i><span>Confirmar Pago al 100%</span>`;
-                    window.Toast.error('Error de comunicación con el servidor.');
-                }
+                });
             };
         }
 
@@ -777,31 +774,34 @@ window.AsistenteModule = {
 
                 const identidad = leerIdentidad('editar', formEditar.dataset.tipo, ruc_beneficiario);
                 if (identidad.error) return window.Toast.error(identidad.error);
-                try {
-                    const res = await API.editarObligacion(id, {
-                        detalles:Desglose.editar.leer(), revision:formEditar.dataset.revision,
-                        ...identidad,
-                        categoria,
-                        descripcion,
-                        beneficiario,
-                        ruc_beneficiario,
-                        monto,
-                        fecha_emision,
-                        fecha_vencimiento,
-                        cuota_info
-                    });
+                const btnEditar = formEditar.querySelector('button[type="submit"]');
+                await window.conCarga(btnEditar, 'Guardando...', async () => {
+                    try {
+                        const res = await API.editarObligacion(id, {
+                            detalles:Desglose.editar.leer(), revision:formEditar.dataset.revision,
+                            ...identidad,
+                            categoria,
+                            descripcion,
+                            beneficiario,
+                            ruc_beneficiario,
+                            monto,
+                            fecha_emision,
+                            fecha_vencimiento,
+                            cuota_info
+                        });
 
-                    if (res.confirmar_razon_social) return avisoProveedor('editar',res);
-                    if (res.ok) {
-                        modalEditar.classList.add('hidden');
-                        window.Toast.success('Obligación actualizada exitosamente.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        window.Toast.error(res.mensaje || 'Error al actualizar.');
+                        if (res.confirmar_razon_social) return avisoProveedor('editar',res);
+                        if (res.ok) {
+                            modalEditar.classList.add('hidden');
+                            window.Toast.success('Obligación actualizada exitosamente.');
+                            await AsistenteModule.cargarObligaciones();
+                        } else {
+                            window.Toast.error(res.mensaje || 'Error al actualizar.');
+                        }
+                    } catch (err) {
+                        window.Toast.error('Error de comunicación con el servidor.');
                     }
-                } catch (err) {
-                    window.Toast.error('Error de comunicación con el servidor.');
-                }
+                });
             };
         }
 
@@ -813,19 +813,22 @@ window.AsistenteModule = {
                 e.preventDefault();
                 const id = document.getElementById('anular-id').value;
                 const motivo = document.getElementById('anular-motivo').value.trim();
+                const btnAnular = formAnular.querySelector('button[type="submit"]');
 
-                try {
-                    const res = await API.anularObligacion(id, motivo, formAnular.dataset.revision);
-                    if (res.ok) {
-                        modalAnular.classList.add('hidden');
-                        window.Toast.info('Obligación anulada y retirada de los pasivos exigibles.');
-                        await AsistenteModule.cargarObligaciones();
-                    } else {
-                        window.Toast.error(res.mensaje || 'Error al anular la obligación.');
+                await window.conCarga(btnAnular, 'Anulando...', async () => {
+                    try {
+                        const res = await API.anularObligacion(id, motivo, formAnular.dataset.revision);
+                        if (res.ok) {
+                            modalAnular.classList.add('hidden');
+                            window.Toast.info('Obligación anulada y retirada de los pasivos exigibles.');
+                            await AsistenteModule.cargarObligaciones();
+                        } else {
+                            window.Toast.error(res.mensaje || 'Error al anular la obligación.');
+                        }
+                    } catch (err) {
+                        window.Toast.error('Error de conexión al anular.');
                     }
-                } catch (err) {
-                    window.Toast.error('Error de conexión al anular.');
-                }
+                });
             };
         }
     },

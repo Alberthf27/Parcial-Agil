@@ -500,33 +500,32 @@ window.PagoMP = (() => {
                 }
 
                 const btn = el('btn-confirmar-saved');
-                btn.disabled = true;
-                el('orden-estado').textContent = 'Validando tarjeta y procesando pago...';
-                try {
-                    const cardToken = await sdk.createCardToken({
-                        cardId: tarjeta.cardId,
-                        securityCode
-                    });
-                    if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
+                await window.conCarga(btn, 'Procesando pago...', async () => {
+                    el('orden-estado').textContent = 'Validando tarjeta y procesando pago...';
+                    try {
+                        const cardToken = await sdk.createCardToken({
+                            cardId: tarjeta.cardId,
+                            securityCode
+                        });
+                        if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
 
-                    const resp = await api('pagar', {
-                        id: itemActual.id,
-                        revision: itemActual.revision,
-                        medio: 'tarjeta',
-                        usarTarjetaGuardada: true,
-                        token: cardToken.id
-                    }, 'POST');
+                        const resp = await api('pagar', {
+                            id: itemActual.id,
+                            revision: itemActual.revision,
+                            medio: 'tarjeta',
+                            usarTarjetaGuardada: true,
+                            token: cardToken.id
+                        }, 'POST');
 
-                    if (cvvInput) cvvInput.value = '';
-                    dialogo.close();
-                    document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
-                    Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
-                    if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
-                } catch (err) {
-                    el('orden-estado').textContent = err.message || 'No se pudo completar el pago con la tarjeta guardada.';
-                } finally {
-                    btn.disabled = false;
-                }
+                        if (cvvInput) cvvInput.value = '';
+                        dialogo.close();
+                        document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
+                        Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
+                        if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
+                    } catch (err) {
+                        el('orden-estado').textContent = err.message || 'No se pudo completar el pago con la tarjeta guardada.';
+                    }
+                });
             };
         }
 
