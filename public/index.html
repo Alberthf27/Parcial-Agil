@@ -724,9 +724,9 @@
                 </section>
 
                 <!-- ========================================== -->
-                <!-- MÓDULO 4: CONFIGURACIÓN (2x2 SIMÉTRICO)    -->
+                <!-- MÓDULO 4: CONFIGURACIÓN                    -->
                 <!-- ========================================== -->
-                <section id="module-config" class="hidden flex-1 overflow-y-auto">
+                <section id="module-config" class="hidden flex-1 overflow-y-auto space-y-4">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl mx-auto items-stretch">
 
                         <!-- 1. Tarjeta Corporativa Pre-configurada (PCI-DSS) -->
@@ -760,7 +760,7 @@
                                             <span id="mp-tarjeta-exp" class="font-mono">—</span>
                                         </div>
                                     </div>
-                                    <div class="text-[11px] text-slate-400 truncate">Correo MP: <span id="mp-tarjeta-correo" class="text-slate-200"></span></div>
+                                    <div class="text-[11px] text-slate-400 truncate">Correo titular: <span id="mp-tarjeta-correo" class="text-slate-200"></span></div>
                                 </div>
 
                                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 mt-auto">
@@ -777,7 +777,7 @@
                             <div id="mp-tarjeta-form-view" class="flex-1 flex flex-col gap-3">
                                 <div class="flex items-end gap-2">
                                     <div class="flex-1 min-w-0">
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Correo del cliente Mercado Pago</label>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Correo del titular de la tarjeta</label>
                                         <input id="mp-tarjeta-email-input" type="email" placeholder="gerencia@empresa.pe"
                                             class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
                                     </div>
@@ -790,67 +790,12 @@
                             </div>
                         </div>
 
-                        <!-- 2. Credenciales Mercado Pago -->
-                        <div class="bento-card p-5 flex flex-col gap-4">
-                            <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 min-h-[40px]">
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <i data-lucide="credit-card" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                                    <h2 class="font-bold text-sm text-slate-900 truncate">Credenciales Mercado Pago</h2>
-                                </div>
-                                <span id="mp-creds-estado" class="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Verificando...</span>
-                            </div>
-
-                            <form id="mp-form-ajustes" class="flex-1 flex flex-col gap-3.5 text-xs">
-                                <div class="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                                    <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
-                                        <input type="checkbox" value="tarjeta" class="rounded">
-                                        <span>Habilitar pago directo con Tarjeta (crédito / débito)</span>
-                                    </label>
-                                </div>
-
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">Public Key</label>
-                                    <input id="mp-admin-public-key" type="text" autocomplete="off" placeholder="APP_USR-... o TEST-..."
-                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">Access Token</label>
-                                    <input id="mp-admin-access-token" type="password" autocomplete="new-password" placeholder="APP_USR-... o TEST-..."
-                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
-                                </div>
-
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    <div>
-                                        <label class="block font-semibold text-slate-700 mb-1">Etiqueta de cuenta</label>
-                                        <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa Corporativa Gerencia"
-                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
-                                    </div>
-                                    <div>
-                                        <label class="block font-semibold text-slate-700 mb-1">Correo del pagador</label>
-                                        <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
-                                            class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
-                                    </div>
-                                </div>
-
-                                <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
-
-                                <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 mt-auto">
-                                    <button type="button" id="mp-btn-reset-creds" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
-                                        Usar claves del servidor
-                                    </button>
-                                    <button type="submit" class="ml-auto rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-2 text-xs">
-                                        Guardar Mercado Pago
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-
-                        <!-- 3. Correo SMTP (Reportes PDF) -->
+                        <!-- 2. Correo SMTP (Reportes PDF) -->
                         <div class="bento-card p-5 flex flex-col gap-4">
                             <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 min-h-[40px]">
                                 <div class="flex items-center gap-2 min-w-0">
                                     <i data-lucide="mail" class="w-4 h-4 text-blue-600 shrink-0"></i>
-                                    <h2 class="font-bold text-sm text-slate-900 truncate">Correo SMTP (Reportes PDF)</h2>
+                                    <h2 class="font-bold text-sm text-slate-900 truncate">Correo para Reportes PDF</h2>
                                 </div>
                                 <span id="smtp-estado-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Verificando...</span>
                             </div>
@@ -902,39 +847,103 @@
                             </form>
                         </div>
 
-                        <!-- 4. Autocompletado SUNAT / RENIEC (Decolecta) -->
-                        <div class="bento-card p-5 flex flex-col gap-4">
-                            <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-3 min-h-[40px]">
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <i data-lucide="search-check" class="w-4 h-4 text-indigo-600 shrink-0"></i>
-                                    <h2 class="font-bold text-sm text-slate-900 truncate">Autocompletado SUNAT / RENIEC</h2>
+                    </div>
+
+                    <!-- Ajustes técnicos avanzados (oculto por defecto) -->
+                    <details class="bento-card max-w-6xl mx-auto overflow-hidden">
+                        <summary class="px-5 py-3.5 cursor-pointer select-none flex items-center justify-between gap-2 bg-slate-50/80 hover:bg-slate-100/70 transition-subtle">
+                            <span class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                                <i data-lucide="sliders" class="w-4 h-4 text-slate-500"></i>
+                                <span>Integración técnica avanzada (API de Pasarela y SUNAT/RENIEC · Solo soporte TI)</span>
+                            </span>
+                            <span class="text-[11px] font-medium text-slate-500">Mostrar / Ocultar</span>
+                        </summary>
+
+                        <div class="p-5 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                            <!-- Credenciales Mercado Pago -->
+                            <div class="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3.5">
+                                <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <i data-lucide="credit-card" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                                        <h3 class="font-bold text-xs text-slate-900 truncate">Credenciales de Plataforma (Mercado Pago)</h3>
+                                    </div>
+                                    <span id="mp-creds-estado" class="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Verificando...</span>
                                 </div>
-                                <span id="consulta-doc-estado-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Verificando...</span>
+
+                                <form id="mp-form-ajustes" class="flex-1 flex flex-col gap-3 text-xs">
+                                    <div class="p-2.5 rounded border border-slate-200 bg-slate-50">
+                                        <label class="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
+                                            <input type="checkbox" value="tarjeta" class="rounded">
+                                            <span>Habilitar pago directo con Tarjeta</span>
+                                        </label>
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Public Key</label>
+                                        <input id="mp-admin-public-key" type="text" autocomplete="off" placeholder="APP_USR-... o TEST-..."
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Access Token</label>
+                                        <input id="mp-admin-access-token" type="password" autocomplete="new-password" placeholder="APP_USR-... o TEST-..."
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block font-semibold text-slate-700 mb-1">Etiqueta</label>
+                                            <input id="mp-admin-nota" type="text" maxlength="160" placeholder="Visa Corporativa"
+                                                class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                        </div>
+                                        <div>
+                                            <label class="block font-semibold text-slate-700 mb-1">Correo por defecto</label>
+                                            <input id="mp-admin-correo" type="email" maxlength="120" placeholder="pagos@empresa.pe"
+                                                class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
+                                        </div>
+                                    </div>
+                                    <p id="mp-ajustes-aviso" role="alert" class="text-xs text-rose-700 font-medium"></p>
+                                    <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-200 mt-auto">
+                                        <button type="button" id="mp-btn-reset-creds" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                            Usar claves del servidor
+                                        </button>
+                                        <button type="submit" class="ml-auto rounded bg-slate-900 hover:bg-slate-800 text-white font-semibold px-4 py-2 text-xs">
+                                            Guardar Pasarela
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
 
-                            <form id="form-consulta-doc-config" class="flex-1 flex flex-col gap-3 text-xs">
-                                <div>
-                                    <label class="block font-semibold text-slate-700 mb-1">Token de API (<a href="https://decolecta.com" target="_blank" rel="noopener" class="text-blue-600 underline">decolecta.com</a>)</label>
-                                    <input id="consulta-doc-token" type="password" autocomplete="new-password" required placeholder="Pega aquí tu token gratis de decolecta.com"
-                                        class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                            <!-- Autocompletado SUNAT / RENIEC (Decolecta) -->
+                            <div class="rounded-lg border border-slate-200 bg-white p-4 flex flex-col gap-3.5">
+                                <div class="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <i data-lucide="search-check" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                                        <h3 class="font-bold text-xs text-slate-900 truncate">Autocompletado SUNAT / RENIEC</h3>
+                                    </div>
+                                    <span id="consulta-doc-estado-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Verificando...</span>
                                 </div>
-                                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
-                                    <div class="font-semibold text-slate-800">Relleno automático activo en:</div>
-                                    <div>• Catálogo de Proveedores (RUC 11 dígitos → Razón Social SUNAT)</div>
-                                    <div>• Nueva Obligación (RUC 11 o DNI 8 → Beneficiario)</div>
-                                </div>
-                                <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-200 mt-auto">
-                                    <button type="button" id="btn-limpiar-consulta-doc" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
-                                        Quitar token
-                                    </button>
-                                    <button type="submit" id="btn-guardar-consulta-doc" class="ml-auto rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 text-xs">
-                                        Guardar Token
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
 
-                    </div>
+                                <form id="form-consulta-doc-config" class="flex-1 flex flex-col gap-3 text-xs">
+                                    <div>
+                                        <label class="block font-semibold text-slate-700 mb-1">Token de API (<a href="https://decolecta.com" target="_blank" rel="noopener" class="text-blue-600 underline">decolecta.com</a>)</label>
+                                        <input id="consulta-doc-token" type="password" autocomplete="new-password" required placeholder="Pega aquí tu token gratis de decolecta.com"
+                                            class="w-full px-3 py-2 rounded border border-slate-300 font-mono text-xs text-slate-900">
+                                    </div>
+                                    <div class="p-3 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                                        <div class="font-semibold text-slate-800">Relleno automático activo en:</div>
+                                        <div>• Catálogo de Proveedores (RUC 11 → Razón Social SUNAT)</div>
+                                        <div>• Nueva Obligación (RUC 11 o DNI 8 → Beneficiario)</div>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-200 mt-auto">
+                                        <button type="button" id="btn-limpiar-consulta-doc" class="hidden px-3 py-1.5 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                                            Quitar token
+                                        </button>
+                                        <button type="submit" id="btn-guardar-consulta-doc" class="ml-auto rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 text-xs">
+                                            Guardar Token
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </details>
                 </section>
 
                 <!-- ========================================== -->
