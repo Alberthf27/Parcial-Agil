@@ -44,10 +44,11 @@ async function unaVez(clave,accion) {
     catch (e) { await db.guardar(clave,null); throw e; }
 }
 
-async function enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush, detalle) {
+async function enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush, detalle, prueba) {
     const subject = process.env.VAPID_SUBJECT ||
         (process.env.SMTP_USER ? 'mailto:' + process.env.SMTP_USER : 'mailto:admin@example.org');
     const payload = detalle ? {hoy,cantidad,detalle} : {hoy,cantidad};
+    if (prueba) payload.prueba = prueba;
     try {
         await enviarPush(sub,JSON.stringify(payload),{
             TTL:Math.max(1,Math.floor((Date.parse(hoy+'T23:59:59-05:00')-Date.now())/1000)),
@@ -85,10 +86,10 @@ async function notificarHoy(detalle, enviarPush = enviarNotificacion) {
     return dispositivos.length;
 }
 
-async function probarDispositivo(clave, sub, enviarPush = enviarNotificacion) {
+async function probarDispositivo(clave, sub, enviarPush = enviarNotificacion, prueba) {
     const hoy = ahoraPeru().slice(0,10);
     const cantidad = await contarVencenHoy(hoy);
-    await enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush);
+    await enviarPushConVapid(clave, sub, hoy, cantidad, enviarPush, null, prueba);
     return cantidad;
 }
 

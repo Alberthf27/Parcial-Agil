@@ -289,7 +289,10 @@ test('Una entrega por dispositivo y día y un PDF por mes con transportes de pru
         assert.equal(entregas.length,1);
         assert.equal(entregas[0].hoy,hoy);
         assert(entregas[0].cantidad>0);
-        const cantidadProbada = await avisos.probarDispositivo(clave,sub,enviarPush);
+        const prueba = require('node:crypto').randomUUID();
+        const cantidadProbada = await avisos.probarDispositivo(clave,sub,enviarPush,prueba);
+        assert.equal(entregas[1].prueba,prueba);
+        assert.equal(entregas[0].prueba,undefined);
         assert.equal(cantidadProbada,entregas[0].cantidad);
         assert.equal(entregas.length,2);
         await avisos.notificarHoy('Factura vence hoy',enviarPush);
