@@ -433,6 +433,10 @@ window.AsistenteModule = {
                     if (res.proveedor_id && selectProv) {
                         selectProv.value = String(res.proveedor_id);
                     }
+                    if (res.tipo === 'DNI' && selectorTipo && Documento.numerado(selectorTipo.value)) {
+                        selectorTipo.value = 'Recibo Servicios Públicos';
+                        mostrarIdentidad('crear', selectorTipo.value);
+                    }
                     avisoProveedor('crear');
                     const extra = [res.estado, res.condicion].filter(Boolean).join(' · ');
                     if (estadoEl) {
