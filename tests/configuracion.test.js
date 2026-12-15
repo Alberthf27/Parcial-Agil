@@ -77,6 +77,19 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
     await page.click('#mp-verificar');
     await confirmada();
     await page.click('#nav-btn-asistente');
+    await page.click('#btn-open-modal-crear');
+    await page.selectOption('#crear-categoria','prestamo');
+    await page.check('#modalidad-auto');
+    await page.fill('#crear-monto','1000');
+    await page.fill('#crear-num-cuotas','3');
+    assert.equal(await page.textContent('#display-monto-cuota'),'1 × S/ 333.34 y 2 × S/ 333.33');
+    await page.fill('#crear-interes','5');
+    for (const [tipo,total] of [['simple','1050.00'],['simple_mensual','1150.00'],['compuesto','1101.63']]) {
+        await page.selectOption('#crear-tipo-interes',tipo);
+        assert.equal(await page.textContent('#calc-prestamo-total'),'S/ ' + total);
+    }
+    await page.reload();
+    await page.click('#nav-btn-asistente');
     await page.click('#btn-open-modal-importar');
     await page.fill('#imp-texto', [
         'Concepto\tFecha de emisión\tFecha de vencimiento\tCuota\tMonto',
