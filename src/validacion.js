@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const Documento = require('../public/js/documento');
+const calcularPrestamo = require('../public/js/prestamo');
 const categorias = ['servicio', 'impuesto', 'proveedores', 'prestamo'];
 const tipos = ['Factura Electrónica', 'Recibo por Honorarios', 'Recibo Servicios Públicos',
     'Declaración Jurada PDT', 'Liquidación de Crédito', 'Boleta de Venta', 'Cronograma Bancario'];
@@ -312,7 +313,7 @@ function obligaciones(body, anterior) {
 
     const tasa = body.tasa_interes ?? 0;
     const tipoInteres = body.tipo_interes ?? 'simple';
-    exigir(['simple', 'compuesto'].includes(tipoInteres), 'Tipo de interés inválido (usa simple o compuesto).');
+    exigir(['simple', 'simple_mensual', 'compuesto'].includes(tipoInteres), 'Tipo de interés inválido.');
     exigir(typeof auto === 'boolean' && decimal(tasa) && Number(tasa) <= 100 &&
         ((!auto && !Number(tasa)) || (categoria === 'prestamo' && !anterior)), 'Interés o modalidad inválida.');
     const n = auto ? body.num_cuotas : 1;
@@ -326,30 +327,19 @@ function obligaciones(body, anterior) {
             'Cuota inválida. Ejemplo válido: Cuota 2 de 12.');
     }
     const capital = Math.round(Number(monto) * 100);
-    let total;
-    if (tipoInteres === 'compuesto' && Number(tasa) > 0) {
-        const i = Number(tasa) / 100;
-        if (n > 1) {
-            const factor = Math.pow(1 + i, n);
-            const cuotaExacta = capital * (i * factor) / (factor - 1);
-            total = Math.round(cuotaExacta * n);
-        } else {
-            total = Math.round(capital * (1 + i));
-        }
-    } else {
-        total = capital + Math.round(capital * Number(tasa) / 100);
-    }
+    const {total, minimo, resto} = calcularPrestamo(capital, tasa, tipoInteres, n);
     exigir(total >= n && total <= 999999999999, 'El total excede el límite o no alcanza para todas las cuotas.');
     const [y, mes, dia] = emision.split('-').map(Number);
     return Array.from({length:n}, (_, i) => {
         const limite = new Date(Date.UTC(y, mes+i+1, 0)).getUTCDate();
         const fechaCuota = auto ? new Date(Date.UTC(y, mes+i, Math.min(dia, limite))).toISOString().slice(0,10) : vence;
         const etiqueta = auto ? 'Cuota ' + (i+1) + ' de ' + n : cuota;
-        const sufijoInteres = Number(tasa) ? (tipoInteres === 'compuesto' ? 'TEM ' + tasa + '% comp.' : 'Int. ' + tasa + '%') : '';
+        const sufijoInteres = !Number(tasa) ? '' : tipoInteres === 'compuesto' ? 'TEM ' + tasa + '% comp.'
+            : 'Int. ' + tasa + (tipoInteres === 'simple_mensual' ? '% mensual' : '% total');
         const extra = [auto && etiqueta, sufijoInteres].filter(Boolean).join(' ');
         const concepto = descripcion + (extra ? ' (' + extra + ')' : '');
         exigir(fecha(fechaCuota) && concepto.length <= 255, 'La cuota supera 2035 o el concepto es demasiado largo.');
-        const centimos = Math.floor(total / n) + (i < total % n ? 1 : 0);
+        const centimos = minimo + (i < resto ? 1 : 0);
         return {...identidad, detalles, categoria, tipo_comprobante:tipo, descripcion:concepto, beneficiario, ruc_beneficiario:doc,
             proveedor_id: proveedorId, tipo_programacion: tipoProg, recurrencia_id: anterior?.recurrencia_id ?? null,
             monto:centimos/100, fecha_emision:emision, fecha_vencimiento:fechaCuota, cuota_info:etiqueta};

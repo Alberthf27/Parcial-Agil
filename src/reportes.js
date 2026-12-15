@@ -217,6 +217,10 @@ async function enviar(mes, destino) {
         return correoDestino;
     }
     const { host, port, user, pass, from } = smtp;
+    const clave = host.toLowerCase() === 'smtp.gmail.com' ? pass.replace(/\s/g, '') : pass;
+    if (host.toLowerCase() === 'smtp.gmail.com') {
+        exigir(clave.length === 16, 'Gmail requiere una contraseña de aplicación de 16 caracteres. En Render Free usa Brevo o Resend por HTTPS.', 503);
+    }
     const transport = mail.createTransport({
         host,
         port,
@@ -225,7 +229,7 @@ async function enviar(mes, destino) {
         connectionTimeout: 8000,
         greetingTimeout: 8000,
         socketTimeout: 10000,
-        auth: { user, pass }
+        auth: { user, pass: clave }
     });
     try {
         const entrega = await transport.sendMail({
@@ -237,6 +241,9 @@ async function enviar(mes, destino) {
         });
         exigir(entrega.accepted.length && !entrega.rejected.length,'El servidor de correo rechazó el envío.',502);
     } catch (err) {
+        if (err.code === 'EAUTH' || err.responseCode === 535) {
+            exigir(false, 'El servidor de correo rechazó las credenciales. Revisa el usuario y la contraseña de aplicación.', 502);
+        }
         if (/ETIMEDOUT|ECONNREFUSED|ESOCKET|Greeting never received|timeout/i.test(String(err?.code || err?.message || ''))) {
             exigir(false, 'No se pudo conectar por SMTP. Revisa el servidor y el puerto. Si tu alojamiento bloquea SMTP, configura Brevo o Resend por HTTPS.', 504);
         }

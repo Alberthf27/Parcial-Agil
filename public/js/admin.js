@@ -221,7 +221,9 @@ window.AdminModules = (() => {
                     : cfg.mode === 'resend' ? 'API Resend (443)'
                     : `SMTP (${cfg.origen === 'web' ? 'Web' : 'Servidor'})`;
                 estado.textContent = cfg.disponible ? `Configurado · ${modoTxt}` : 'Sin configurar';
-                estado.className = cfg.disponible
+                const requiereApi = location.hostname.endsWith('.onrender.com') && cfg.mode === 'smtp';
+                if (requiereApi) estado.textContent = 'SMTP · En Render Free usa HTTPS';
+                estado.className = cfg.disponible && !requiereApi
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 whitespace-nowrap shrink-0';
             }

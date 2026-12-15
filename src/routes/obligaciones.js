@@ -238,6 +238,7 @@ router.post('/', manejar(async (req,res) => {
     }
     const primera = nuevas[0];
     const esRecurrente = primera.tipo_programacion === 'recurrente';
+    const total = (nuevas.reduce((s, o) => s + Math.round(Number(o.monto) * 100), 0) / 100).toFixed(2);
     const accion = esRecurrente ? 'deuda.recurrente' : (nuevas.length > 1 ? 'prestamo.creado' : 'deuda.creada');
     await auditoria.registrar(
         req,
@@ -245,10 +246,11 @@ router.post('/', manejar(async (req,res) => {
         esRecurrente
             ? `${primera.beneficiario} · ${primera.descripcion} · ${nuevas.length} periodos (${primera.recurrencia_id})`
             : nuevas.length > 1
-            ? `${primera.beneficiario} · ${nuevas.length} cuotas (S/ ${Number(primera.monto).toFixed(2)} c/u)`
+            ? `${primera.beneficiario} · ${nuevas.length} cuotas por un total de S/ ${total}`
             : `${primera.beneficiario} · ${primera.descripcion} · S/ ${Number(primera.monto).toFixed(2)}`
     );
-    res.status(201).json({ok:true, mensaje: esRecurrente ? `${nuevas.length} cuotas recurrentes programadas.` : 'Registro completado.',
+    res.status(201).json({ok:true, mensaje: esRecurrente ? `${nuevas.length} cuotas recurrentes programadas.`
+        : nuevas.length > 1 ? `${nuevas.length} cuotas registradas por un total de S/ ${total}.` : 'Registro completado.',
         ...(nuevas.length === 1 ? {obligacion:nuevas[0]} : {obligaciones:nuevas})});
 }));
 

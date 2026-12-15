@@ -128,6 +128,40 @@ test('PDF repetido, anulación con motivo y bloqueo de borrado',async () => {
     assert.equal((await api('obligaciones/4/anular',{motivo:'Error de registro'})).status,200);
     assert.equal((await pagar(4,'6666')).status,409);
 });
+test('Cuotas a fin de mes, según el periodo de la tasa y redondeo al céntimo', () => {
+    const {obligaciones} = require('../src/validacion');
+    const caso = {...datos,categoria:'prestamo',tipo_comprobante:'Liquidación de Crédito',
+        fecha_emision:'2024-01-31',fecha_vencimiento:'2024-01-31',generar_cuotas:true,num_cuotas:3,monto:1000};
+    for (const [tipo,tasa,esperado] of [['simple',0,[333.34,333.33,333.33]],['simple',5,[350,350,350]],
+            ['simple_mensual',5,[383.34,383.33,383.33]],['compuesto',5,[367.21,367.21,367.21]]]) {
+        const filas = obligaciones({...caso,tasa_interes:tasa,tipo_interes:tipo});
+        assert.deepEqual(filas.map(o=>o.monto),esperado);
+        assert.deepEqual(filas.map(o=>o.fecha_vencimiento),['2024-02-29','2024-03-31','2024-04-30']);
+    }
+});
+
+test('El correo rechaza una clave Gmail incompleta y adjunta el PDF por HTTPS', async t => {
+    const user = 'demo@example.org';
+    const r = await api('deudas/smtp',{host:'smtp.gmail.com',user,pass:'corta'},gerente,'PUT');
+    assert.equal(r.status,400);
+    assert.match((await r.json()).mensaje,/16 caracteres/);
+    const rep = require('../src/reportes');
+    let envios = 0;
+    t.mock.method(global,'fetch',async (url,opciones)=>{
+        assert.equal(url,'https://api.brevo.com/v3/smtp/email');
+        const body = JSON.parse(opciones.body);
+        assert.equal(body.to[0].email,user);
+        assert.equal(Buffer.from(body.attachment[0].content,'base64').toString('ascii',0,5),'%PDF-');
+        envios++;
+        return Response.json({messageId:'prueba'},{status:201});
+    });
+    try {
+        await db.guardar('smtp:config',{user,mode:'brevo',apiKey:'prueba-ficticia-123'});
+        assert.equal(await rep.enviar(hoy.slice(0,7),user),user);
+        assert.equal(envios,1);
+    } finally { await db.guardar('smtp:config',null); }
+});
+
 test('Cuotas sin perder céntimos y rechazo de duplicados',async () => {
     const cuerpo = {...datos,tipo_comprobante:'Liquidación de Crédito',categoria:'prestamo',generar_cuotas:true,num_cuotas:3};
     const result = await api('obligaciones',cuerpo);

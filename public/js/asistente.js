@@ -253,33 +253,24 @@ window.AsistenteModule = {
 
             const monto = parseFloat(inputMonto.value) || 0;
             const tasa = parseFloat(inputInteres.value) || 0;
-            const cuotas = parseInt(inputNumCuotas.value, 10) || 1;
+            const cuotas = Math.max(1, Math.min(60, parseInt(inputNumCuotas.value, 10) || 1));
             const tipoInteres = selectTipoInteres ? selectTipoInteres.value : 'simple';
 
             const capitalCents = Math.round(monto * 100);
-            let totalCents;
-            if (tipoInteres === 'compuesto' && tasa > 0) {
-                const i = tasa / 100;
-                if (cuotas > 1) {
-                    const factor = Math.pow(1 + i, cuotas);
-                    const cuotaExacta = capitalCents * (i * factor) / (factor - 1);
-                    totalCents = Math.round(cuotaExacta * cuotas);
-                } else {
-                    totalCents = Math.round(capitalCents * (1 + i));
-                }
-            } else {
-                totalCents = capitalCents + Math.round(capitalCents * tasa / 100);
-            }
+            if (!Number.isSafeInteger(capitalCents) || tasa < 0 || tasa > 100) return;
+            const {total: totalCents, minimo, resto} = calcularPrestamo(capitalCents, tasa, tipoInteres, cuotas);
 
             const totalDeuda = totalCents / 100;
             const interesCalculado = Math.max(0, (totalCents - capitalCents) / 100);
-            const cuotaMes = cuotas > 0 ? +(totalDeuda / cuotas).toFixed(2) : totalDeuda;
+            const cuotaBase = 'S/ ' + (minimo / 100).toFixed(2);
 
             if (calcCapital) calcCapital.textContent = `S/ ${monto.toFixed(2)}`;
-            if (calcTasaLbl) calcTasaLbl.textContent = tipoInteres === 'compuesto' ? `${tasa}% TEM` : `${tasa}%`;
+            if (calcTasaLbl) calcTasaLbl.textContent = tasa + '% ' + (tipoInteres === 'compuesto' ? 'TEM' : tipoInteres === 'simple_mensual' ? 'mensual' : 'total');
             if (calcInteres) calcInteres.textContent = `+ S/ ${interesCalculado.toFixed(2)}`;
             if (calcTotal) calcTotal.textContent = `S/ ${totalDeuda.toFixed(2)}`;
-            if (displayMontoCuota) displayMontoCuota.textContent = `S/ ${cuotaMes.toFixed(2)}`;
+            if (displayMontoCuota) displayMontoCuota.textContent = resto
+                ? `${resto} × S/ ${((minimo + 1) / 100).toFixed(2)} y ${cuotas - resto} × ${cuotaBase}`
+                : cuotaBase;
 
             if (inputEmision && inputEmision.value && calcDiaMesPreview) {
                 const dia = inputEmision.value.split('-')[2] || '--';
@@ -295,6 +286,7 @@ window.AsistenteModule = {
         if (modManual && modAuto) {
             modManual.onchange = () => {
                 if (modManual.checked) {
+                    inputInteres.disabled = selectTipoInteres.disabled = true;
                     subManual.classList.remove('hidden');
                     subAuto.classList.add('hidden');
                     inputVencimiento.disabled = false;
@@ -302,6 +294,7 @@ window.AsistenteModule = {
             };
             modAuto.onchange = () => {
                 if (modAuto.checked) {
+                    inputInteres.disabled = selectTipoInteres.disabled = false;
                     subManual.classList.add('hidden');
                     subAuto.classList.remove('hidden');
                     inputVencimiento.disabled = true;
@@ -502,6 +495,7 @@ window.AsistenteModule = {
                 subManual.classList.remove('hidden');
                 subAuto.classList.add('hidden');
                 modManual.checked = true;
+                inputInteres.disabled = selectTipoInteres.disabled = true;
                 if (radioProgUnico) radioProgUnico.checked = true;
                 if (containerRec) containerRec.classList.add('hidden');
                 if (containerProv) containerProv.classList.toggle('hidden', selectCatCrear.value !== 'proveedores');
@@ -527,6 +521,7 @@ window.AsistenteModule = {
                     if (lblEmision) lblEmision.textContent = 'Fecha Préstamo';
                     if (lblVencimiento) lblVencimiento.textContent = 'Primer Vcto.';
                     if (tipoComp) tipoComp.value = 'Liquidación de Crédito';
+                    inputVencimiento.disabled = modAuto.checked;
                     actualizarSimuladorPrestamo();
                 } else {
                     containerCuota.classList.add('hidden');
@@ -610,7 +605,7 @@ window.AsistenteModule = {
                             cuota_info,
                             generar_cuotas: esAutoCuotas,
                             num_cuotas,
-                            tasa_interes: categoria === 'prestamo' ? tasa_interes : 0,
+                            tasa_interes: esAutoCuotas ? tasa_interes : 0,
                             tipo_interes: categoria === 'prestamo' && selectTipoInteres ? selectTipoInteres.value : 'simple'
                         };
                         const res = await API.crearObligacion(payload);
