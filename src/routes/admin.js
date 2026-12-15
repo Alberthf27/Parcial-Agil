@@ -37,7 +37,7 @@ router.post('/usuarios', ruta(async (req, res) => {
     const password = String(req.body?.password || '').trim();
 
     exigir(/^[a-z0-9._-]{3,40}$/.test(username), 'El usuario debe tener entre 3 y 40 caracteres (letras, números, punto o guion).');
-    exigir(nombre.length >= 2 && nombre.length <= 120, 'Ingresa el nombre completo (2 a 120 caracteres).');
+    exigir(nombre.length >= 2 && nombre.length <= 120 && !/[<>]/.test(nombre), 'Ingresa un nombre completo válido (2 a 120 caracteres).');
     exigir(['gerente', 'asistente'].includes(rol), 'El rol debe ser gerente o asistente.');
     exigir(password.length >= 6 && Buffer.byteLength(password) <= 72, 'La contraseña debe tener al menos 6 caracteres.');
 
@@ -69,7 +69,7 @@ router.patch('/usuarios/:id', ruta(async (req, res) => {
     const rol = req.body?.rol !== undefined ? String(req.body.rol).trim() : actual.rol;
     const password = req.body?.password !== undefined ? String(req.body.password).trim() : '';
 
-    exigir(nombre.length >= 2 && nombre.length <= 120, 'Nombre inválido.');
+    exigir(nombre.length >= 2 && nombre.length <= 120 && !/[<>]/.test(nombre), 'Nombre inválido.');
     exigir(['gerente', 'asistente'].includes(rol), 'Rol inválido.');
     if (actual.rol === 'gerente' && rol !== 'gerente') {
         const { rows: gerentes } = await db.query("SELECT COUNT(*)::int AS total FROM usuarios WHERE rol = 'gerente'");

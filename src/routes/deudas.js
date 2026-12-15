@@ -59,6 +59,8 @@ router.put('/smtp',admin,ruta(async(req,res)=>{
     const pw = String(pass || '').trim() || actual?.pass || '';
     const f = String(from || u || actual?.from || '').trim();
     exigir(h && u && pw, 'Completa servidor SMTP, correo y contraseña de aplicación.');
+    exigir(/^[a-zA-Z0-9.-]{3,120}$/.test(h) && h.includes('.'), 'Servidor SMTP inválido (ej. smtp.gmail.com).');
+    exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u), 'El correo SMTP remitente no tiene un formato válido.');
     exigir(Number.isInteger(p) && p > 0 && p <= 65535, 'Puerto SMTP inválido.');
     await db.guardar('smtp:config', { host: h, port: p, user: u, pass: pw, from: f });
     if (typeof destinatario === 'string' && destinatario.trim()) {
