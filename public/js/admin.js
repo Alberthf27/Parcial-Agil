@@ -216,19 +216,26 @@ window.AdminModules = (() => {
         try {
             const cfg = await api('/api/deudas/smtp');
             if (estado) {
-                estado.textContent = cfg.disponible
-                    ? `Activo · ${cfg.origen === 'web' ? 'Web' : 'Servidor'}`
-                    : 'Sin configurar';
+                const modoTxt = cfg.mode === 'brevo' ? 'API Brevo (443)'
+                    : cfg.mode === 'resend' ? 'API Resend (443)'
+                    : `SMTP (${cfg.origen === 'web' ? 'Web' : 'Servidor'})`;
+                estado.textContent = cfg.disponible ? `Activo · ${modoTxt}` : 'Sin configurar';
                 estado.className = cfg.disponible
                     ? 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 whitespace-nowrap shrink-0'
                     : 'text-[11px] font-semibold px-2.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 whitespace-nowrap shrink-0';
+            }
+            if (el('smtp-api-key')) {
+                el('smtp-api-key').value = '';
+                el('smtp-api-key').placeholder = cfg.hasApiKey
+                    ? `${cfg.apiKeyMask} (guardada — dejar vacío para mantener)`
+                    : 'xkeysib-... (Brevo gratis) o re_... (Resend)';
             }
             if (el('smtp-host')) el('smtp-host').value = cfg.host || 'smtp.gmail.com';
             if (el('smtp-port')) el('smtp-port').value = cfg.port || 587;
             if (el('smtp-user')) el('smtp-user').value = cfg.user || '';
             if (el('smtp-pass')) {
                 el('smtp-pass').value = '';
-                el('smtp-pass').placeholder = cfg.hasPass ? '•••••••••••• (guardada — dejar vacío para mantener)' : 'Contraseña de aplicación (16 caracteres)';
+                el('smtp-pass').placeholder = cfg.hasPass ? '•••••••••••• (guardada — dejar vacío para mantener)' : '16 caracteres (opcional si usas API Key)';
             }
             if (el('smtp-from')) el('smtp-from').value = cfg.from || '';
             if (el('smtp-destinatario')) el('smtp-destinatario').value = cfg.destinatario || '';
@@ -339,7 +346,8 @@ window.AdminModules = (() => {
                 const btn = el('btn-guardar-smtp');
                 await window.conCarga(btn, 'Guardando...', async () => {
                     try {
-                        await api('/api/deudas/smtp', {
+                        const res = await api('/api/deudas/smtp', {
+                            apiKey: el('smtp-api-key') ? el('smtp-api-key').value.trim() : '',
                             host: el('smtp-host').value.trim(),
                             port: Number(el('smtp-port').value) || 587,
                             user: el('smtp-user').value.trim(),
@@ -347,7 +355,9 @@ window.AdminModules = (() => {
                             from: el('smtp-from').value.trim(),
                             destinatario: el('smtp-destinatario').value.trim()
                         }, 'PUT');
-                        Toast.success('Correo SMTP guardado y activado.');
+                        Toast.success(res.mode && res.mode !== 'smtp'
+                            ? `Correo por API ${res.mode.toUpperCase()} (HTTPS) activado.`
+                            : 'Correo SMTP guardado y activado.');
                         await cargarSmtp();
                         if (window.Deudas && typeof Deudas.actualizarEstadoCorreo === 'function') {
                             Deudas.actualizarEstadoCorreo();

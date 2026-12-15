@@ -34,22 +34,28 @@ router.get('/correo',admin,ruta(async(req,res)=>{
 }));
 router.get('/smtp',admin,ruta(async(req,res)=>{
     const smtp = await reportes.obtenerSmtp();
+    const mask = smtp?.apiKey && smtp.apiKey.length >= 12
+        ? `${smtp.apiKey.slice(0, 8)}...${smtp.apiKey.slice(-4)}`
+        : (smtp?.apiKey ? '••••••' : '');
     res.json({
         disponible: Boolean(smtp),
+        mode: smtp ? (smtp.mode || 'smtp') : null,
         origen: smtp ? smtp.origen : null,
         host: smtp ? smtp.host : 'smtp.gmail.com',
         port: smtp ? smtp.port : 587,
         user: smtp ? smtp.user : '',
         from: smtp ? smtp.from : '',
         hasPass: Boolean(smtp?.pass),
+        hasApiKey: Boolean(smtp?.apiKey),
+        apiKeyMask: mask,
         destinatario: await reportes.correoGuardado()
     });
 }));
 router.put('/smtp',admin,ruta(async(req,res)=>{
-    const { host, port, user, pass, from, destinatario, limpiar } = req.body || {};
+    const { host, port, user, pass, from, apiKey, destinatario, limpiar } = req.body || {};
     if (limpiar === true) {
         await db.guardar('smtp:config', null);
-        await auditoria.registrar(req, 'config.smtp', 'Configuración SMTP web limpiada (vuelve a variables del servidor)');
+        await auditoria.registrar(req, 'config.smtp', 'Configuración de correo limpiada (vuelve a variables del servidor)');
         return res.json({ ok: true, disponible: await reportes.smtpListoAsync() });
     }
     const actual = await reportes.obtenerSmtp();
@@ -57,18 +63,37 @@ router.put('/smtp',admin,ruta(async(req,res)=>{
     const p = Number(port || actual?.port || 587);
     const u = String(user || actual?.user || '').trim();
     const pw = String(pass || '').trim() || actual?.pass || '';
+    const key = String(apiKey || '').trim() || actual?.apiKey || '';
     const f = String(from || u || actual?.from || '').trim();
-    exigir(h && u && pw, 'Completa servidor SMTP, correo y contraseña de aplicación.');
+
+    if (key) {
+        exigir(key.length >= 16, 'API Key de correo demasiado corta (usa una clave válida de Brevo xkeysib-... o Resend re_...).');
+        const mode = key.startsWith('re_') ? 'resend' : 'brevo';
+        if (mode === 'brevo') {
+            exigir(u && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u), 'Para Brevo ingresa el correo remitente verificado en tu cuenta Brevo.');
+        } else if (u) {
+            exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u), 'El correo remitente no tiene un formato válido.');
+        }
+        await db.guardar('smtp:config', { mode, apiKey: key, host: h, port: p, user: u, pass: pw, from: f });
+        if (typeof destinatario === 'string' && destinatario.trim()) {
+            exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destinatario.trim()), 'Correo destinatario por defecto inválido.');
+            await db.guardar('reporte:email', destinatario.trim());
+        }
+        await auditoria.registrar(req, 'config.smtp', `Correo HTTPS API actualizado (${mode.toUpperCase()} · ${u || 'default'})`);
+        return res.json({ ok: true, disponible: true, mode });
+    }
+
+    exigir(h && u && pw, 'Completa una API Key HTTPS (Brevo/Resend) o bien servidor SMTP, correo y contraseña de aplicación.');
     exigir(/^[a-zA-Z0-9.-]{3,120}$/.test(h) && h.includes('.'), 'Servidor SMTP inválido (ej. smtp.gmail.com).');
     exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(u), 'El correo SMTP remitente no tiene un formato válido.');
     exigir(Number.isInteger(p) && p > 0 && p <= 65535, 'Puerto SMTP inválido.');
-    await db.guardar('smtp:config', { host: h, port: p, user: u, pass: pw, from: f });
+    await db.guardar('smtp:config', { mode: 'smtp', apiKey: '', host: h, port: p, user: u, pass: pw, from: f });
     if (typeof destinatario === 'string' && destinatario.trim()) {
         exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destinatario.trim()), 'Correo destinatario por defecto inválido.');
         await db.guardar('reporte:email', destinatario.trim());
     }
     await auditoria.registrar(req, 'config.smtp', `SMTP actualizado (${h}:${p} · ${u})`);
-    res.json({ ok: true, disponible: true });
+    res.json({ ok: true, disponible: true, mode: 'smtp' });
 }));
 router.get('/anual',admin,ruta(async(req,res)=>{
     res.json({meses:reportes.anual(await reportes.deudas()),correo:await reportes.smtpListoAsync()});

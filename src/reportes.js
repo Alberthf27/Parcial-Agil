@@ -83,27 +83,52 @@ async function mensual(mes) {
 }
 
 function smtpEnv() {
+    const apiKey = (process.env.BREVO_API_KEY || process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY || '').trim();
     const host = (process.env.SMTP_HOST || '').trim();
     const user = (process.env.SMTP_USER || '').trim();
     const pass = (process.env.SMTP_PASS || '').trim();
     const from = (process.env.SMTP_FROM || '').trim() || user;
     const port = Number(process.env.SMTP_PORT || 587);
+    if (apiKey) {
+        const provider = apiKey.startsWith('re_') ? 'resend' : 'brevo';
+        return { mode: provider, apiKey, host: host || 'smtp.gmail.com', port, user, pass, from: from || user || 'onboarding@resend.dev', origen: 'env' };
+    }
     if (!host || !user || !pass || !from) return null;
-    return { host, port, user, pass, from, origen: 'env' };
+    return { mode: 'smtp', apiKey: '', host, port, user, pass, from, origen: 'env' };
 }
 
 async function obtenerSmtp() {
     const prefs = await db.preferencias('smtp:config');
     const saved = prefs['smtp:config'];
-    if (saved && typeof saved === 'object' && saved.host && saved.user && saved.pass) {
-        return {
-            host: String(saved.host).trim(),
-            port: Number(saved.port || 587),
-            user: String(saved.user).trim(),
-            pass: String(saved.pass).trim(),
-            from: String(saved.from || saved.user).trim(),
-            origen: 'web'
-        };
+    if (saved && typeof saved === 'object') {
+        const apiKey = String(saved.apiKey || '').trim();
+        const user = String(saved.user || '').trim();
+        const from = String(saved.from || user).trim();
+        if (apiKey) {
+            const mode = saved.mode === 'resend' || apiKey.startsWith('re_') ? 'resend' : 'brevo';
+            return {
+                mode,
+                apiKey,
+                host: String(saved.host || 'smtp.gmail.com').trim(),
+                port: Number(saved.port || 587),
+                user,
+                pass: String(saved.pass || '').trim(),
+                from: from || user || 'onboarding@resend.dev',
+                origen: 'web'
+            };
+        }
+        if (saved.host && user && saved.pass) {
+            return {
+                mode: 'smtp',
+                apiKey: '',
+                host: String(saved.host).trim(),
+                port: Number(saved.port || 587),
+                user,
+                pass: String(saved.pass).trim(),
+                from: from || user,
+                origen: 'web'
+            };
+        }
     }
     return smtpEnv();
 }
@@ -127,21 +152,99 @@ function correoListo() {
     return smtpListo() && Boolean(process.env.REPORTE_EMAIL);
 }
 
+async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes, content }) {
+    const filename = 'deudas-' + mes + '.pdf';
+    const subject = 'CashFlow Guard | Reporte ' + mes;
+    const text = 'Se adjunta el reporte de vencimientos y pagos del periodo ' + mes + '.';
+    const base64 = content.toString('base64');
+
+    if (mode === 'resend') {
+        const sender = from && from.includes('@') ? from : 'CashFlow Guard <onboarding@resend.dev>';
+        const res = await fetch('https://api.resend.com/emails', {
+            method: 'POST',
+            signal: AbortSignal.timeout(15000),
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                from: sender,
+                to: [correoDestino],
+                subject,
+                text,
+                attachments: [{ filename, content: base64 }]
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        exigir(res.ok, `Resend rechazó el envío: ${data.message || data.name || res.status}`, 502);
+        return;
+    }
+
+    // Brevo (ex-Sendinblue) HTTP API v3 (puerto 443, gratis 300/día sin dominio propio)
+    const senderEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user || '')
+        ? user
+        : (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from || '') ? from : '');
+    exigir(senderEmail, 'Configura tu correo remitente verificado en Brevo para enviar vía API HTTPS.', 400);
+    const senderName = (from && !from.includes('@')) ? from : 'CashFlow Guard';
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+            sender: { name: senderName, email: senderEmail },
+            to: [{ email: correoDestino }],
+            subject,
+            textContent: text,
+            attachment: [{ name: filename, content: base64 }]
+        })
+    });
+    const data = await res.json().catch(() => ({}));
+    exigir(res.ok, `Brevo rechazó el envío: ${data.message || data.code || res.status}`, 502);
+}
+
 async function enviar(mes, destino) {
     const smtp = await obtenerSmtp();
-    exigir(smtp,'Falta configurar el correo SMTP (puedes hacerlo en el módulo Configuración).',503);
+    exigir(smtp,'Falta configurar el correo (puedes hacerlo en el módulo Configuración).',503);
     const correoDestino = typeof destino === 'string' && destino.trim() ? destino.trim() : await correoGuardado();
     exigir(correoDestino && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino),'Ingresa un correo destinatario válido para recibir el reporte PDF.',400);
     if (typeof destino === 'string' && destino.trim()) {
         await db.guardar('reporte:email', correoDestino);
     }
-    const { host, port, user, pass, from } = smtp;
     const content = await mensual(mes);
-    const transport = mail.createTransport({host,port,secure:port===465,requireTLS:port!==465,auth:{user,pass}});
-    const entrega = await transport.sendMail({from,to:correoDestino,subject:'CashFlow Guard | Reporte '+mes,
-        text:'Se adjunta el reporte de vencimientos y pagos del periodo '+mes+'.',
-        attachments:[{filename:'deudas-'+mes+'.pdf',content,contentType:'application/pdf'}]});
-    exigir(entrega.accepted.length && !entrega.rejected.length,'El servidor de correo rechazó el envío.',502);
+    if (smtp.apiKey) {
+        await enviarPorHttpsApi({ ...smtp, correoDestino, mes, content });
+        return correoDestino;
+    }
+    const { host, port, user, pass, from } = smtp;
+    const transport = mail.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        requireTLS: port !== 465,
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 10000,
+        auth: { user, pass }
+    });
+    try {
+        const entrega = await transport.sendMail({
+            from: from && from.includes('@') ? from : `${from || 'CashFlow Guard'} <${user}>`,
+            to: correoDestino,
+            subject: 'CashFlow Guard | Reporte ' + mes,
+            text: 'Se adjunta el reporte de vencimientos y pagos del periodo ' + mes + '.',
+            attachments: [{ filename: 'deudas-' + mes + '.pdf', content, contentType: 'application/pdf' }]
+        });
+        exigir(entrega.accepted.length && !entrega.rejected.length,'El servidor de correo rechazó el envío.',502);
+    } catch (err) {
+        if (/ETIMEDOUT|ECONNREFUSED|ESOCKET|Greeting never received|timeout/i.test(String(err?.code || err?.message || ''))) {
+            exigir(false, 'Puerto SMTP bloqueado por el servidor (Render Free bloquea puertos 465/587). Configura una API Key HTTPS gratis de Brevo o Resend en Configuración.', 504);
+        }
+        throw err;
+    }
     return correoDestino;
 }
 

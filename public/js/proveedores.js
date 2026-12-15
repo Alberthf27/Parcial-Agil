@@ -140,7 +140,7 @@ window.ProveedoresModule = (() => {
             const tdAcc = document.createElement('td');
             tdAcc.className = 'text-center whitespace-nowrap';
             const accWrap = document.createElement('div');
-            accWrap.className = 'inline-flex items-center gap-1';
+            accWrap.className = 'inline-flex flex-col gap-1 min-w-[68px]';
 
             const btnEdit = document.createElement('button');
             btnEdit.type = 'button';
