@@ -211,7 +211,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
                             id: 'PAY_RECON_222',
                             status: 'approved',
                             status_detail: 'accredited',
-                            transaction_amount: 1850,
+                            transaction_amount: 2450,
                             external_reference: 'CG-DEUDA-2-REV-0',
                             payment_method_id: 'debmaster',
                             payment_type_id: 'debit_card',
@@ -224,7 +224,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
             }
             return { ok: true, status: 200, json: async () => ({ results: [] }) };
         }
-        if (url === 'https://api.mercadopago.com/v1/payments/PAY_WH_777' && opts.method === 'GET') {
+        if (url.startsWith('https://api.mercadopago.com/v1/payments/PAY_WH_') && opts.method === 'GET') {
             return {
                 ok: true,
                 status: 200,
@@ -232,8 +232,9 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
                     id: 'PAY_WH_777',
                     status: 'approved',
                     status_detail: 'accredited',
-                    transaction_amount: 420,
-                    external_reference: 'CG-DEUDA-3-REV-0',
+                    transaction_amount: url.endsWith('IMPORTE') ? 420 : 3200,
+                    currency_id: url.endsWith('MONEDA') ? 'USD' : 'PEN',
+                    external_reference: url.endsWith('REVISION') ? 'CG-DEUDA-3-REV-1' : 'CG-DEUDA-3-REV-0',
                     payment_method_id: 'visa',
                     payment_type_id: 'credit_card',
                     card: { last_four_digits: '4242' },
@@ -400,6 +401,13 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         assert.equal(lastOrderPayload, prevOrderPayload); // Confirma que NO llamó a POST /v1/orders
 
         // Webhook server-to-server sin sesión: concilia deuda id 3 automáticamente consultando MP
+        for (const caso of ['IMPORTE', 'MONEDA', 'REVISION']) {
+            const intento = await reqJson(baseUrl, '/api/mp/webhook', {
+                method: 'POST', body: { type: 'payment', data: { id: 'PAY_WH_' + caso } }
+            });
+            assert.equal(intento.data.conciliado, false, caso);
+            assert.equal((await db.query('SELECT * FROM obligaciones WHERE id = $1', [3])).rows[0].estado, 'pendiente');
+        }
         const whRes = await reqJson(baseUrl, '/api/mp/webhook', {
             method: 'POST',
             body: { type: 'payment', data: { id: 'PAY_WH_777' } }

@@ -282,9 +282,8 @@ window.Deudas = (() => {
                 await window.conCarga(btn, 'Enviando PDF...', async () => {
                     try {
                         const r = await api('enviar', { mes, destino });
-                        correoDestinoActual = r.destinatario || destino;
                         dialogo.close();
-                        Toast.success(`Reporte PDF de ${mes} enviado a ${correoDestinoActual}.`);
+                        Toast.success(`El proveedor aceptó el PDF de ${mes} para ${r.destinatario || destino}. Revisa la bandeja de entrada.`);
                     } catch (err) {
                         if (aviso) aviso.textContent = err.message;
                     }
