@@ -747,20 +747,23 @@
                                 <div class="rounded-xl bg-slate-900 text-white p-4 shadow-md border border-slate-700 space-y-3">
                                     <div class="flex items-center justify-between">
                                         <span id="mp-tarjeta-brand" class="text-xs font-bold uppercase tracking-wider text-emerald-300">Visa · Crédito</span>
-                                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">PCI-DSS</span>
+                                        <button type="button" id="mp-btn-toggle-privacidad" class="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600">
+                                            <i data-lucide="eye" class="w-3 h-3"></i>
+                                            <span id="mp-toggle-privacidad-txt">Mostrar</span>
+                                        </button>
                                     </div>
                                     <div id="mp-tarjeta-last4" class="font-mono text-lg tracking-widest font-semibold">•••• •••• •••• 0000</div>
                                     <div class="flex items-end justify-between text-xs pt-2 border-t border-slate-800">
                                         <div>
                                             <span class="block text-[10px] uppercase text-slate-400">Titular</span>
-                                            <span id="mp-tarjeta-titular" class="font-medium">—</span>
+                                            <span id="mp-tarjeta-titular" class="font-medium">••••••</span>
                                         </div>
                                         <div class="text-right">
                                             <span class="block text-[10px] uppercase text-slate-400">Vence</span>
-                                            <span id="mp-tarjeta-exp" class="font-mono">—</span>
+                                            <span id="mp-tarjeta-exp" class="font-mono">••/••</span>
                                         </div>
                                     </div>
-                                    <div class="text-[11px] text-slate-400 truncate">Correo titular: <span id="mp-tarjeta-correo" class="text-slate-200"></span></div>
+                                    <div class="text-[11px] text-slate-400 truncate">Correo: <span id="mp-tarjeta-correo" class="text-slate-200">••••@••••</span></div>
                                 </div>
 
                                 <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 mt-auto">
@@ -773,15 +776,29 @@
                                 </div>
                             </div>
 
+                            <!-- Vista vacía (oculta el formulario hasta hacer clic) -->
+                            <div id="mp-tarjeta-empty-view" class="hidden flex-1 flex flex-col items-center justify-center text-center gap-3 py-6 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-300">
+                                <div class="w-10 h-10 rounded-full bg-slate-200/80 flex items-center justify-center text-slate-600">
+                                    <i data-lucide="credit-card" class="w-5 h-5"></i>
+                                </div>
+                                <div class="space-y-1">
+                                    <p class="text-xs font-semibold text-slate-800">Sin tarjeta corporativa registrada</p>
+                                    <p class="text-[11px] text-slate-500">Al guardarla solo se conservan los últimos 4 dígitos. Cada pago exige CVV oculto.</p>
+                                </div>
+                                <button type="button" id="mp-btn-iniciar-registro" class="px-4 py-2 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                                    Registrar tarjeta
+                                </button>
+                            </div>
+
                             <!-- Vista para registrar / reemplazar tarjeta vía MP SDK -->
-                            <div id="mp-tarjeta-form-view" class="flex-1 flex flex-col gap-3">
+                            <div id="mp-tarjeta-form-view" class="hidden flex-1 flex flex-col gap-3">
                                 <div class="flex items-end gap-2">
                                     <div class="flex-1 min-w-0">
-                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Correo del titular de la tarjeta</label>
+                                        <label class="block text-xs font-semibold text-slate-700 mb-1">Correo del titular</label>
                                         <input id="mp-tarjeta-email-input" type="email" placeholder="gerencia@empresa.pe"
                                             class="w-full px-3 py-2 rounded border border-slate-300 text-xs text-slate-900">
                                     </div>
-                                    <button type="button" id="mp-btn-cancelar-reemplazo" class="hidden px-3 py-2 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100 shrink-0">
+                                    <button type="button" id="mp-btn-cancelar-reemplazo" class="px-3 py-2 rounded border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-100 shrink-0">
                                         Cancelar
                                     </button>
                                 </div>
@@ -1826,7 +1843,7 @@
             <form id="mp-form-saved-card" class="space-y-3 text-xs">
                 <div>
                     <label for="mp-saved-cvv" class="block font-semibold text-slate-700 mb-1">Código de seguridad (CVV)</label>
-                    <input id="mp-saved-cvv" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required placeholder="123"
+                    <input id="mp-saved-cvv" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required placeholder="•••"
                         class="w-36 px-3 py-2 rounded border border-slate-300 font-mono text-sm tracking-widest text-slate-900 focus:border-blue-600 focus:outline-none">
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">

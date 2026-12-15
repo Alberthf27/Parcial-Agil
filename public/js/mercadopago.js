@@ -46,6 +46,21 @@ window.PagoMP = (() => {
         return `${String(t.expirationMonth).padStart(2, '0')}/${String(t.expirationYear).slice(-2)}`;
     }
 
+    function enmascararNombre(nombre) {
+        const texto = String(nombre || '').trim();
+        if (!texto) return 'Titular protegido';
+        return texto.split(/\s+/).map(p => (p.length <= 1 ? '•' : p[0] + '•'.repeat(Math.min(p.length - 1, 5)))).join(' ');
+    }
+
+    function enmascararCorreo(correo) {
+        const texto = String(correo || '').trim();
+        const at = texto.indexOf('@');
+        if (at <= 0) return '••••@••••';
+        const user = texto.slice(0, at);
+        const dom = texto.slice(at + 1);
+        return `${user[0]}•••@${dom[0] || '•'}•••`;
+    }
+
     async function iniciar() {
         try {
             configActual = await api('config');
@@ -127,23 +142,32 @@ window.PagoMP = (() => {
 
     function renderBloqueTarjetaAdmin(tarjeta, forzarFormulario = false) {
         const vistaGuardada = el('tarjeta-guardada-view');
+        const vistaVacia = el('tarjeta-empty-view');
         const vistaForm = el('tarjeta-form-view');
         const aviso = el('tarjeta-aviso');
         if (!vistaGuardada || !vistaForm) return;
         if (aviso) aviso.textContent = '';
 
         const mostrarGuardada = Boolean(tarjeta) && !forzarFormulario;
+        const mostrarVacia = !tarjeta && !forzarFormulario;
+        const mostrarForm = Boolean(forzarFormulario);
+
         vistaGuardada.classList.toggle('hidden', !mostrarGuardada);
-        vistaForm.classList.toggle('hidden', mostrarGuardada);
+        if (vistaVacia) vistaVacia.classList.toggle('hidden', !mostrarVacia);
+        vistaForm.classList.toggle('hidden', !mostrarForm);
 
         const emailInput = el('tarjeta-email-input');
         if (emailInput && !emailInput.value) {
             emailInput.value = tarjeta?.email || configActual.correoPagador || '';
         }
 
+        const btnIniciar = el('btn-iniciar-registro');
+        if (btnIniciar) {
+            btnIniciar.onclick = () => renderBloqueTarjetaAdmin(tarjeta, true);
+        }
+
         const btnCancelarReemplazo = el('btn-cancelar-reemplazo');
         if (btnCancelarReemplazo) {
-            btnCancelarReemplazo.classList.toggle('hidden', !tarjeta || !forzarFormulario);
             btnCancelarReemplazo.onclick = async () => {
                 await desmontarSaveBrick();
                 renderBloqueTarjetaAdmin(tarjeta, false);
@@ -152,11 +176,29 @@ window.PagoMP = (() => {
 
         if (mostrarGuardada) {
             desmontarSaveBrick();
-            el('tarjeta-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
-            el('tarjeta-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
-            el('tarjeta-titular').textContent = tarjeta.cardholderName || 'Titular registrado en MP';
-            el('tarjeta-exp').textContent = formatoVencimiento(tarjeta);
-            el('tarjeta-correo').textContent = tarjeta.email || '—';
+            let revelar = false;
+            const pintarDatos = () => {
+                el('tarjeta-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
+                el('tarjeta-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
+                el('tarjeta-titular').textContent = revelar
+                    ? (tarjeta.cardholderName || 'Titular registrado en MP')
+                    : enmascararNombre(tarjeta.cardholderName);
+                el('tarjeta-exp').textContent = revelar ? formatoVencimiento(tarjeta) : '••/••';
+                el('tarjeta-correo').textContent = revelar
+                    ? (tarjeta.email || '—')
+                    : enmascararCorreo(tarjeta.email);
+                const txtToggle = el('toggle-privacidad-txt');
+                if (txtToggle) txtToggle.textContent = revelar ? 'Ocultar' : 'Mostrar';
+            };
+            pintarDatos();
+
+            const btnToggle = el('btn-toggle-privacidad');
+            if (btnToggle) {
+                btnToggle.onclick = () => {
+                    revelar = !revelar;
+                    pintarDatos();
+                };
+            }
 
             const btnReemplazar = el('btn-reemplazar-tarjeta');
             if (btnReemplazar) {
@@ -180,9 +222,12 @@ window.PagoMP = (() => {
                     }
                 };
             }
-        } else {
+        } else if (mostrarForm) {
             renderSaveCardBrick();
+        } else {
+            desmontarSaveBrick();
         }
+        if (window.lucide) window.lucide.createIcons();
     }
 
     async function cargarAjustes() {
@@ -427,11 +472,8 @@ window.PagoMP = (() => {
             if (esGuardada) {
                 await desmontarBrick();
                 el('orden-saved-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
-                el('orden-saved-last4').textContent = `•••• ${tarjeta.lastFour || '****'}`;
-                el('orden-saved-meta').textContent = [
-                    tarjeta.cardholderName || null,
-                    `Vence ${formatoVencimiento(tarjeta)}`
-                ].filter(Boolean).join(' · ');
+                el('orden-saved-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
+                el('orden-saved-meta').textContent = 'Datos protegidos · Solo requiere CVV oculto';
                 const cvvInput = el('saved-cvv');
                 if (cvvInput) {
                     cvvInput.value = '';

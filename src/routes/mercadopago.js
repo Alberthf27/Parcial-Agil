@@ -48,17 +48,21 @@ async function leerTarjetaGuardada() {
     return saved;
 }
 
-function tarjetaPublica(t) {
+function tarjetaPublica(t, esGerente = false) {
     if (!t) return null;
-    return {
+    const base = {
         cardId: t.cardId,
         brand: t.brand,
         lastFour: t.lastFour,
+        paymentMethodId: t.paymentMethodId,
+        paymentTypeId: t.paymentTypeId
+    };
+    if (!esGerente) return base;
+    return {
+        ...base,
         expirationMonth: t.expirationMonth,
         expirationYear: t.expirationYear,
         cardholderName: t.cardholderName,
-        paymentMethodId: t.paymentMethodId,
-        paymentTypeId: t.paymentTypeId,
         email: t.email
     };
 }
@@ -77,8 +81,8 @@ router.get('/config', async (req, res, next) => {
             accessTokenMask: esGerente && creds ? mp.enmascarar(creds.accessToken) : null,
             medios: config.medios,
             notaAdmin: config.notaAdmin,
-            correoPagador: config.correoPagador,
-            tarjetaGuardada: tarjetaPublica(tarjeta)
+            correoPagador: esGerente ? config.correoPagador : '',
+            tarjetaGuardada: tarjetaPublica(tarjeta, esGerente)
         });
     } catch (e) {
         next(e);

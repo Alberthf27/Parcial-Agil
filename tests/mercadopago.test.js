@@ -283,6 +283,10 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         assert.equal(getCfg.data.accessToken, undefined);
         assert.equal(getCfg.data.tarjetaGuardada.lastFour, '0604');
         assert.equal(getCfg.data.tarjetaGuardada.customerId, undefined);
+        assert.equal(getCfg.data.tarjetaGuardada.cardholderName, undefined);
+        assert.equal(getCfg.data.tarjetaGuardada.expirationMonth, undefined);
+        assert.equal(getCfg.data.tarjetaGuardada.expirationYear, undefined);
+        assert.equal(getCfg.data.tarjetaGuardada.email, undefined);
 
         // Rechazar pago por Yape y rechazar deuda que no es categoría 'proveedores' (id 1 es servicio)
         const rejectYapePay = await reqJson(baseUrl, '/api/mp/pagar', {
