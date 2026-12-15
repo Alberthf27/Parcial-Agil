@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const { exigir } = require('./validacion');
 
 const MENSAJES_ERROR = {
@@ -213,10 +214,13 @@ async function pagarOrden({
         }
     };
 
+    // El mismo token conserva la clave si se retransmite la solicitud.
+    const claveIntento = crypto.createHash('sha256')
+        .update(`${referencia}:${token.trim()}`).digest('hex').slice(0, 48);
     const { respuesta, data } = await mpJsonRequest('https://api.mercadopago.com/v1/orders', {
         accessToken,
         method: 'POST',
-        headers: { 'X-Idempotency-Key': referencia },
+        headers: { 'X-Idempotency-Key': claveIntento },
         body
     }, fetchImpl);
 
@@ -290,15 +294,15 @@ function normalizarPagoAprobado(p, fallbackOrderId = null) {
 
 // Reconciliación anti-doble cobro: verifica si Mercado Pago ya aprobó un pago previo con la misma referencia
 async function buscarPagoAprobadoPorReferencia({ accessToken, referencia }, fetchImpl) {
-    if (!accessToken || !referencia) return null;
-    try {
-        const url = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(referencia)}&status=approved`;
-        const { respuesta, data } = await mpJsonRequest(url, { accessToken, method: 'GET' }, fetchImpl);
-        if (!respuesta.ok || !Array.isArray(data?.results) || !data.results.length) return null;
-        return normalizarPagoAprobado(data.results[0]);
-    } catch {
-        return null;
-    }
+    exigir(accessToken && referencia, 'Faltan datos para verificar pagos anteriores.', 503);
+    const url = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(referencia)}&status=approved`;
+    const { respuesta, data } = await mpJsonRequest(url, { accessToken, method: 'GET' }, fetchImpl);
+    exigir(respuesta.ok && Array.isArray(data?.results),
+        'No se pudieron verificar los pagos anteriores. No se inició otro cobro.', 503);
+    if (!data.results.length) return null;
+    const pago = normalizarPagoAprobado(data.results[0]);
+    exigir(pago, 'Respuesta de pago anterior incompleta. Revisa la operación en Mercado Pago.', 409);
+    return pago;
 }
 
 // Consulta oficial de un pago por ID (usado por webhook para verificar server-to-server sin confiar en payload externo)

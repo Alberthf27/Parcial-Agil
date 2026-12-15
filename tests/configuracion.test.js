@@ -34,6 +34,10 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
     await page.addInitScript(() => {
         PushManager.prototype.getSubscription = async () => ({toJSON: () => ({endpoint:'https://example.invalid'})});
         window.MercadoPago = class {
+            async createCardToken({cardId,securityCode}) {
+                if (cardId !== 'demo-id') throw Error('Tarjeta inesperada');
+                return {id:securityCode === '000' ? 'intento-rechazado' : 'intento-aprobado'};
+            }
             bricks() {
                 return {create: async (_,id,{callbacks}) => {
                     const button = document.createElement('button');
@@ -104,6 +108,63 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
     assert.equal(await page.isVisible('#mp-tarjeta-empty-view'),false);
     await page.click('#mp-verificar');
     await confirmada();
+    await t.test('Proveedor, factura, rechazo de CVV, reintento y comprobante', async () => {
+        const ordenes = [];
+        mp.setFetchImpl(async (url, opts) => {
+            if (url.includes('/payments/search?')) return Response.json({results:[]});
+            if (!url.endsWith('/v1/orders')) throw Error('Ruta inesperada');
+            const body = JSON.parse(opts.body);
+            ordenes.push({clave:opts.headers['X-Idempotency-Key'],body});
+            const rechazo = body.transactions.payments[0].payment_method.token === 'intento-rechazado';
+            return Response.json({
+                id:'orden-demo', external_reference:body.external_reference, total_amount:body.total_amount,
+                status:rechazo ? 'failed' : 'processed',
+                status_detail:rechazo ? 'cc_rejected_bad_filled_security_code' : 'accredited'
+            });
+        });
+        t.after(() => mp.resetFetchImpl());
+        await page.click('#nav-btn-proveedores');
+        await page.fill('#prov-ruc','16123456789');
+        await page.fill('#prov-razon','Suministros de prueba');
+        await page.click('#btn-prov-guardar');
+        await page.locator('#tabla-proveedores').getByText('Suministros de prueba').first().waitFor();
+        await page.click('#nav-btn-asistente');
+        await page.click('#btn-open-modal-crear');
+        await page.selectOption('#crear-categoria','proveedores');
+        await page.selectOption('#crear-proveedor-id','1');
+        await page.fill('#crear-serie','F001');
+        await page.fill('#crear-numero','345');
+        await page.fill('#crear-descripcion','Material de oficina');
+        await page.fill('#crear-monto','25.90');
+        await page.click('#form-crear-obligacion button[type=submit]');
+        const fila = page.locator('#tabla-obligaciones-asistente tr').filter({hasText:'Material de oficina'});
+        await fila.getByText('Pagar',{exact:true}).click();
+        await page.click('#btn-abrir-mp');
+        await page.waitForSelector('#mp-saved-cvv');
+        assert.match(await page.innerText('#mp-orden-proveedor-info'),/Suministros de prueba/);
+        const pagar = async codigo => {
+            await page.fill('#mp-saved-cvv',codigo);
+            const respuesta = page.waitForResponse(r=>r.url().endsWith('/api/mp/pagar'));
+            await page.click('#mp-btn-confirmar-saved');
+            return respuesta;
+        };
+        assert.equal((await pagar('000')).status(),402);
+        await page.locator('#mp-orden-estado').filter({hasText:'CVV'}).waitFor();
+        assert.equal((await db.query('SELECT * FROM obligaciones WHERE id = $1',[1])).rows[0].estado,'pendiente');
+        const pagada = await (await pagar('123')).json();
+        assert.equal(pagada.obligacion.estado,'pagado');
+        assert.equal(Number(pagada.obligacion.proveedor_id),1);
+        assert.equal(ordenes.length,2);
+        assert.notEqual(ordenes[0].clave,ordenes[1].clave);
+        for (const {body} of ordenes) {
+            assert.equal(body.external_reference,'CG-DEUDA-1-REV-0');
+            assert.equal(body.total_amount,'25.90');
+        }
+        await fila.waitFor({state:'hidden'});
+        const pdf = await page.request.get(new URL('/api/obligaciones/1/comprobante',page.url()).href);
+        assert.equal((await pdf.body()).toString('ascii',0,5),'%PDF-');
+    });
+    await page.reload();
     await page.click('#nav-btn-asistente');
     await page.click('#btn-open-modal-crear');
     await page.selectOption('#crear-categoria','prestamo');
