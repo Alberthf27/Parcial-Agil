@@ -936,19 +936,34 @@ window.AsistenteModule = {
             tr.onclick = () => AsistenteModule.abrirDetalle(item);
 
             // Etiquetas sólidas de alto contraste con iconos simbólicos y texto descriptivo
+            const acortarSemaforo = (etq, fallback) => {
+                const t = String(etq || fallback || '').trim();
+                if (/vence hoy/i.test(t)) return 'Vence hoy';
+                return t;
+            };
+            const etiquetaComprobanteCorta = (tipo) => {
+                const mapa = {
+                    'Recibo Servicios Públicos': 'Recibo',
+                    'Recibo por Honorarios': 'RxH',
+                    'Declaración Jurada': 'Declaración',
+                    'Cronograma Bancario': 'Cronograma'
+                };
+                return mapa[tipo] || tipo || 'Factura';
+            };
+
             let semaforoHtml = '';
             if (item.estado === 'pagado') {
-                semaforoHtml = '<span class="status-pill status-pagado" title="Obligación liquidada al 100%"><i data-lucide="check" class="w-3.5 h-3.5"></i><span>Pagado al 100%</span></span>';
+                semaforoHtml = '<span class="status-pill status-pagado whitespace-nowrap" title="Obligación liquidada al 100%"><i data-lucide="check" class="w-3.5 h-3.5 shrink-0"></i><span>Pagado</span></span>';
             } else if (item.estado === 'anulado') {
-                semaforoHtml = '<span class="status-pill status-anulado" title="Obligación anulada"><i data-lucide="ban" class="w-3.5 h-3.5"></i><span>Anulado</span></span>';
+                semaforoHtml = '<span class="status-pill status-anulado whitespace-nowrap" title="Obligación anulada"><i data-lucide="ban" class="w-3.5 h-3.5 shrink-0"></i><span>Anulado</span></span>';
             } else if (item.semaforo.codigo === 'vencido') {
-                const txt = item.semaforo.etiqueta || 'Vencido';
-                semaforoHtml = `<span class="status-pill status-vencido" title="${item.semaforo.detalle_tiempo || txt}"><i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i><span>${txt}</span></span>`;
+                const txt = acortarSemaforo(item.semaforo.etiqueta, 'Vencido');
+                semaforoHtml = `<span class="status-pill status-vencido whitespace-nowrap" title="${item.semaforo.detalle_tiempo || item.semaforo.etiqueta || txt}"><i data-lucide="alert-octagon" class="w-3.5 h-3.5 shrink-0"></i><span>${txt}</span></span>`;
             } else if (item.semaforo.codigo === 'programado') {
-                semaforoHtml = '<span class="status-pill status-programado"><i data-lucide="calendar" class="w-3.5 h-3.5"></i><span>Programado</span></span>';
+                semaforoHtml = '<span class="status-pill status-programado whitespace-nowrap"><i data-lucide="calendar" class="w-3.5 h-3.5 shrink-0"></i><span>Programado</span></span>';
             } else {
-                const txt = item.semaforo.etiqueta || 'Por Vencer';
-                semaforoHtml = `<span class="status-pill status-por-pagar" title="${item.semaforo.detalle_tiempo || txt}"><i data-lucide="clock" class="w-3.5 h-3.5"></i><span>${txt}</span></span>`;
+                const txt = acortarSemaforo(item.semaforo.etiqueta, 'Por Vencer');
+                semaforoHtml = `<span class="status-pill status-por-pagar whitespace-nowrap" title="${item.semaforo.detalle_tiempo || item.semaforo.etiqueta || txt}"><i data-lucide="clock" class="w-3.5 h-3.5 shrink-0"></i><span>${txt}</span></span>`;
             }
 
             const cuotaText = item.cuota_info ? ` <span class="text-slate-500 font-mono text-xs">(${item.cuota_info})</span>` : '';
@@ -957,48 +972,52 @@ window.AsistenteModule = {
             let actionHtml = '';
             if (item.estado === 'pagado') {
                 actionHtml = `
-                    <div class="inline-flex items-center gap-1 justify-center">
+                    <div class="inline-flex items-center gap-1.5 justify-center whitespace-nowrap">
                         <button type="button" onclick="event.stopPropagation(); window.GerenteModule.abrirVisorComprobante(${item.id})"
-                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-subtle" title="Ver comprobante auditado">
-                            <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600"></i>
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium transition-subtle whitespace-nowrap shrink-0" title="Ver comprobante auditado">
+                            <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
                             <span>Auditar</span>
                         </button>
                     </div>
                 `;
             } else if (item.estado === 'anulado') {
                 actionHtml = `
-                    <div class="inline-flex items-center gap-1 justify-center">
+                    <div class="inline-flex items-center gap-1 justify-center whitespace-nowrap">
                         <span class="text-xs text-slate-400 font-mono">ANULADO</span>
                     </div>
                 `;
             } else {
                 actionHtml = `
-                    <div class="inline-flex items-center gap-1 justify-center">
+                    <div class="inline-flex items-center gap-1.5 justify-center whitespace-nowrap">
                         <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.abrirModalPagar(${item.id})"
-                            class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-subtle shadow-2xs" title="Registrar pago">
+                            class="px-3 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-subtle shadow-2xs whitespace-nowrap shrink-0" title="Registrar pago">
                             Pagar
                         </button>
                         <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.abrirModalEditar(${item.id})"
-                            class="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-subtle" title="Editar obligación">
+                            class="p-1.5 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-subtle shrink-0" title="Editar obligación">
                             <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                         </button>
                         <button type="button" onclick="event.stopPropagation(); window.AsistenteModule.abrirModalAnular(${item.id})"
-                            class="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-subtle" title="Anular obligación">
+                            class="p-1.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-subtle shrink-0" title="Anular obligación">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
                 `;
             }
 
+            const docSerie = Documento.etiqueta(item);
+            const compHtml = `<span class="chip-category whitespace-nowrap" title="${item.tipo_comprobante || 'Factura'}">${etiquetaComprobanteCorta(item.tipo_comprobante)}</span>` +
+                (docSerie ? `<span class="block text-[11px] font-mono text-slate-500 mt-0.5 whitespace-nowrap">${docSerie}</span>` : '');
+
             tr.innerHTML = `
                 <td class="whitespace-nowrap">${semaforoHtml}</td>
                 <td class="font-medium text-slate-900 text-[13px] leading-snug" title="${item.descripcion}">
                     ${item.descripcion}${cuotaText}
                 </td>
-                <td class="text-slate-700 text-[12.5px] leading-snug" title="${item.beneficiario}">
+                <td class="text-slate-700 text-[12.5px] leading-snug max-w-[240px] truncate" title="${item.beneficiario}">
                     ${item.beneficiario}
                 </td>
-                <td><span class="chip-category">${item.tipo_comprobante || 'Factura'}</span><span class="block text-[11px] font-mono text-slate-500 mt-0.5">${Documento.etiqueta(item)}</span></td>
+                <td class="whitespace-nowrap">${compHtml}</td>
                 <td class="font-mono-numbers text-slate-600 text-xs whitespace-nowrap" title="${item.fecha_vencimiento}">${typeof formatFechaDDMMAA === 'function' ? formatFechaDDMMAA(item.fecha_vencimiento) : item.fecha_vencimiento}</td>
                 <td class="text-right font-mono-numbers font-semibold text-slate-900 text-[13.5px] whitespace-nowrap">
                     S/ ${item.monto.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
