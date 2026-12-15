@@ -112,7 +112,7 @@ window.PagoMP = (() => {
 
         cont.innerHTML = '<p class="text-xs text-slate-500 py-4 text-center">Cargando formulario seguro PCI-DSS de Mercado Pago...</p>';
         const bricksBuilder = sdk.bricks();
-        const emailDefault = configActual.correoPagador || '';
+        const emailDefault = configActual.sandbox ? el('tarjeta-email-input').value : configActual.correoPagador || '';
 
         saveCardBrickController = await bricksBuilder.create('cardPayment', 'mp-save-card-brick-container', {
             initialization: {
@@ -198,8 +198,12 @@ window.PagoMP = (() => {
         vistaForm.classList.toggle('hidden', !mostrarForm);
 
         const emailInput = el('tarjeta-email-input');
-        if (emailInput && !emailInput.value) {
-            emailInput.value = tarjeta?.email || configActual.correoPagador || '';
+        el('aviso-prueba').classList.toggle('hidden', !configActual.sandbox);
+        if (emailInput) {
+            emailInput.readOnly = Boolean(configActual.sandbox);
+            emailInput.value = configActual.sandbox
+                ? (/^test_payer_\d{1,10}@testuser\.com$/.test(tarjeta?.email) ? tarjeta.email : 'test_payer_58319207@testuser.com')
+                : tarjeta?.email || configActual.correoPagador || '';
         }
 
         const btnIniciar = el('btn-iniciar-registro');

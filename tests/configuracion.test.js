@@ -84,7 +84,8 @@ test('Configuración conserva la tarjeta y distingue fallos de lectura de una ta
     await estado.filter({hasText:'confirmó que mostró'}).waitFor();
     await page.click('#mp-configurar');
     await page.click('#mp-btn-iniciar-registro');
-    await page.fill('#mp-tarjeta-email-input','prueba@example.invalid');
+    assert.match(await page.inputValue('#mp-tarjeta-email-input'),/^test_payer_\d{1,10}@testuser\.com$/);
+    assert.equal(await page.isVisible('#mp-aviso-prueba'),true);
     await page.click('#module-config details:has(#mp-form-ajustes) > summary');
     await page.click('#mp-form-ajustes button[type=submit]');
     assert.match(await page.innerText('#mp-ajustes-aviso'), /Primero guarda la tarjeta/);
