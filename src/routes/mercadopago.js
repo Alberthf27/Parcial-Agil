@@ -25,7 +25,7 @@ async function exclusivo(id, fn) {
 
 async function leerCredsActivas() {
     const prefs = await db.preferencias(CLAVE_CREDS);
-    return mp.credencialesEfectivas(prefs[CLAVE_CREDS]);
+    return mp.verificarEntorno(mp.credencialesEfectivas(prefs[CLAVE_CREDS]));
 }
 
 async function leerConfigAdmin() {
@@ -69,14 +69,22 @@ function tarjetaPublica(t, esGerente = false) {
 
 router.get('/config', async (req, res, next) => {
     try {
-        const creds = await leerCredsActivas();
+        const guardadas = (await db.preferencias(CLAVE_CREDS))[CLAVE_CREDS];
+        const actuales = mp.credencialesEfectivas(guardadas);
+        // Mantener los ajustes accesibles para corregir una credencial revocada.
+        let errorCuenta = null;
+        const creds = await mp.verificarEntorno(actuales).catch(() => {
+            errorCuenta = 'No se pudo verificar la cuenta de Mercado Pago. Revisa las credenciales o vuelve a intentar.';
+            return null;
+        });
         const config = await leerConfigAdmin();
         const tarjeta = await leerTarjetaGuardada();
         const esGerente = req.session.usuario?.rol === 'gerente';
         res.json({
             habilitado: Boolean(creds),
             sandbox: mp.esSandbox(creds),
-            origen: creds ? creds.origen : null,
+            origen: guardadas ? 'web' : actuales?.origen || null,
+            errorCuenta,
             publicKey: creds ? creds.publicKey : null,
             accessTokenMask: esGerente && creds ? mp.enmascarar(creds.accessToken) : null,
             medios: config.medios,
@@ -108,13 +116,14 @@ router.put('/config', async (req, res, next) => {
             await db.guardar(CLAVE_CREDS, null);
             cambioCreds = ' · credenciales web limpiadas (vuelve a variables del servidor)';
         } else if ((typeof publicKey === 'string' && publicKey.trim()) || (typeof accessToken === 'string' && accessToken.trim())) {
-            const actual = await leerCredsActivas();
+            const actual = mp.credencialesEfectivas((await db.preferencias(CLAVE_CREDS))[CLAVE_CREDS]);
             const nuevaPk = String(publicKey || '').trim() || actual?.publicKey || '';
             const nuevaAt = String(accessToken || '').trim() || actual?.accessToken || '';
             const validas = mp.validarCredenciales(nuevaPk, nuevaAt);
-            exigir(validas, 'Las credenciales de Mercado Pago deben iniciar con APP_USR- o TEST- y ser válidas.');
+            exigir(validas, 'Revisa los campos de Mercado Pago. Usa Public Key en la clave pública y Access Token en la privada. No uses Client Secret.');
+            const verificadas = await mp.verificarEntorno(validas);
             await db.guardar(CLAVE_CREDS, validas);
-            cambioCreds = ` · credenciales MP actualizadas (${mp.esSandbox(validas) ? 'Prueba' : 'Producción'})`;
+            cambioCreds = ` · credenciales MP actualizadas (${mp.esSandbox(verificadas) ? 'Prueba' : 'Producción'})`;
         }
 
         await db.guardar(CLAVE_CONFIG, limpio);
@@ -284,12 +293,13 @@ async function finalizarPagoAprobado({ item, pago, referencia, creds, req }) {
         titulo: `Tarjeta (${tipoLabel}${sufijo4}) · S/ ${monto.toFixed(2)}`,
         lineas: [
             ...lineasProveedor,
+            'El cobro se acredita en la cuenta configurada de Mercado Pago. Los datos bancarios del proveedor son informativos.',
             `Concepto: ${item.descripcion}`,
             `Método: ${(conf.payment_method_id || 'tarjeta').toUpperCase()} (${conf.payment_type_id})`,
             `Orden MP: ${conf.order_id}`,
             `Pago MP: ${conf.payment_id}`,
             `Estado MP: ${conf.status} / ${conf.status_detail}`,
-            `Referencia idempotente: ${referencia}`,
+            `Referencia de la deuda: ${referencia}`,
             `Fecha y hora (Lima): ${ahora.slice(0, 16).replace('T', ' ')}`
         ]
     }]);
@@ -322,7 +332,7 @@ async function finalizarPagoAprobado({ item, pago, referencia, creds, req }) {
         orderId: conf.order_id,
         paymentId: conf.payment_id,
         confirmacion_pasarela: conf,
-        mensaje: pago.reconciliado
+        mensaje: mp.esSandbox(creds) ? 'Pago de prueba aprobado en Mercado Pago. Sin cargo real.' : pago.reconciliado
             ? 'Pago recuperado y conciliado automáticamente desde Mercado Pago (sin doble cobro).'
             : 'Pago con tarjeta procesado y certificado automáticamente.'
     };

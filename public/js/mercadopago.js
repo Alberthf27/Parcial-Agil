@@ -346,7 +346,7 @@ window.PagoMP = (() => {
                         }
                     };
                 }
-                if (el('ajustes-aviso')) el('ajustes-aviso').textContent = '';
+                if (el('ajustes-aviso')) el('ajustes-aviso').textContent = config.errorCuenta || '';
 
                 form.onsubmit = async (e) => {
                     e.preventDefault();
@@ -466,9 +466,18 @@ window.PagoMP = (() => {
     async function abrirPagoDirecto(item) {
         itemActual = item;
         try {
-            configActual = await api('config');
-        } catch {}
+            const nueva = await api('config');
+            if (nueva.publicKey !== configActual.publicKey) mpSdk = null;
+            configActual = nueva;
+        } catch (error) {
+            Toast.error(error.message);
+            return;
+        }
 
+        if (configActual.errorCuenta) {
+            Toast.error(configActual.errorCuenta);
+            return;
+        }
         const tarjetaHabilitada = configActual.medios.includes('tarjeta') || Boolean(configActual.tarjetaGuardada);
         if (!configActual.habilitado || !tarjetaHabilitada) {
             Toast.warning('El gerente debe habilitar el pago con tarjeta en Configuración.');
@@ -481,7 +490,8 @@ window.PagoMP = (() => {
             return;
         }
 
-        el('orden-empresa').textContent = `${item.beneficiario} · ${item.descripcion}`;
+        el('orden-empresa').textContent = (configActual.sandbox ? 'PRUEBA · Sin cargo real · ' : 'PRODUCCIÓN · Cargo real · ') +
+            `${item.beneficiario} · ${item.descripcion}`;
         el('orden-total').textContent = `S/ ${Number(item.monto).toFixed(2)}`;
         el('orden-estado').textContent = '';
 

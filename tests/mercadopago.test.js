@@ -28,6 +28,24 @@ async function reqJson(baseUrl, ruta, { method = 'GET', body, cookie } = {}) {
     return { status: res.status, data, cookie: setCookie ? setCookie.split(';')[0] : cookie };
 }
 
+test('Dos tokens APP_USR pueden identificar cuentas de prueba y de producción distintas', async () => {
+    const cuenta = tags => async () => Response.json({tags});
+    const prueba = await mp.verificarEntorno({accessToken:'APP_USR-prueba-local'},cuenta(['test_user']));
+    const real = await mp.verificarEntorno({accessToken:'APP_USR-real-local'},cuenta([]));
+    assert.equal(mp.esSandbox(prueba),true);
+    assert.equal(mp.esSandbox(real),false);
+    await assert.rejects(mp.verificarEntorno({accessToken:'APP_USR-invalido-local'},cuenta(undefined)),/verificar la cuenta/);
+});
+
+test('La configuración impide publicar un Access Token como Public Key', () => {
+    const {MP_PUBLIC_KEY:pk, MP_ACCESS_TOKEN:at} = process.env;
+    assert.equal(mp.validarCredenciales(at, pk), null);
+    assert.equal(mp.credencialesEfectivas({publicKey:at, accessToken:pk}), null);
+    assert.equal(mp.validarCredenciales(at, at), null);
+    assert.equal(mp.validarCredenciales(pk, pk), null);
+    assert.deepEqual(mp.validarCredenciales(pk, at), {publicKey:pk, accessToken:at});
+});
+
 test('Mercado Pago Customers & Cards y Orders API: solo Tarjeta (debit/credit) y confirmación JSON', async () => {
     const creds = mp.credenciales();
     assert.ok(creds);
@@ -140,7 +158,7 @@ test('Mercado Pago Customers & Cards y Orders API: solo Tarjeta (debit/credit) y
     }, mockOrderFetch);
 
     assert.equal(cardRes.aprobado, true);
-    assert.equal(capturedOrder.payer.customer_id, 'CUST_9001');
+    assert.deepEqual(capturedOrder.payer, {customer_id:'CUST_9001'});
     assert.equal(capturedOrder.transactions.payments[0].payment_method.type, 'debit_card');
     assert.equal(capturedOrder.transactions.payments[0].payment_method.id, 'debvisa');
     assert.deepEqual(cardRes.confirmacion, {
@@ -249,7 +267,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
                             payment_method_id: 'debmaster',
                             payment_type_id: 'debit_card',
                             card: { last_four_digits: '0604' },
-                            order: { id: 'ORD_RECON_222' },
+                            point_of_interaction: { references: [{type:'ORDER_MP', id:'ORD_RECON_222'}] },
                             date_approved: '2026-12-14T21:20:00Z'
                         }]
                     })
@@ -401,7 +419,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         assert.equal(payRes.data.ok, true);
         assert.equal(payRes.data.orderId, 'ORD_CORP_555');
         assert.equal(payRes.data.paymentId, 'PAY_CORP_999');
-        assert.equal(lastOrderPayload.payer.customer_id, 'CUST_CORP_1');
+        assert.deepEqual(lastOrderPayload.payer, {customer_id:'CUST_CORP_1'});
         assert.equal(lastOrderPayload.transactions.payments[0].payment_method.type, 'debit_card');
 
         // Verificar confirmacion_pasarela guardada en la obligación y devuelta
@@ -430,6 +448,7 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         assert.equal(reconRes.status, 200);
         assert.equal(reconRes.data.reconciliado, true);
         assert.equal(reconRes.data.paymentId, 'PAY_RECON_222');
+        assert.equal(reconRes.data.orderId, 'ORD_RECON_222');
         assert.equal(reconRes.data.obligacion.estado, 'pagado');
         assert.equal(lastOrderPayload, prevOrderPayload); // Confirma que NO llamó a POST /v1/orders
 
