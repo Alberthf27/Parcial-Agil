@@ -16,6 +16,7 @@ if (process.env.DATABASE_URL) {
     assert.ok(!url.searchParams.has('host') || url.searchParams.get('host').startsWith('/'));
 }
 process.env.SMTP_HOST = '';
+Object.assign(process.env,{BREVO_API_KEY:'',RESEND_API_KEY:'',EMAIL_API_KEY:'',SMTP_FROM:'',SMTP_USER:''});
 process.env.REPORTE_AUTOMATICO = 'false';
 process.env.DB_AUTO_MIGRATE = 'true';
 process.env.NEON_HTTP = 'false';
@@ -160,6 +161,40 @@ test('El correo rechaza una clave Gmail incompleta y adjunta el PDF por HTTPS', 
         assert.equal(await rep.enviar(hoy.slice(0,7),user),user);
         assert.equal(envios,1);
     } finally { await db.guardar('smtp:config',null); }
+});
+
+test('Resend del servidor reemplaza SMTP antiguo y permite al gerente enviar el PDF de prueba',async t=>{
+    const destino='prueba@example.org';
+    const clave='re_simulada_solo_para_pruebas';
+    const anterior={user:destino,host:'smtp.gmail.com',pass:'anterior'};
+    await db.guardar('smtp:config',anterior);
+    process.env.RESEND_API_KEY=clave;
+    const real=global.fetch;
+    let enviados=0;
+    t.mock.method(global,'fetch',async (url,opts)=>{
+        if (url.startsWith(base)) return real(url,opts);
+        assert.equal(url,'https://api.resend.com/emails');
+        const body=JSON.parse(opts.body);
+        assert.equal(body.from,'onboarding@resend.dev');
+        assert.deepEqual(body.to,[destino]);
+        assert.equal(opts.headers.Authorization,'Bearer '+clave);
+        assert.equal(body.attachments[0].filename,'prueba-cashflow.pdf');
+        assert.equal((await PDFDocument.load(Buffer.from(body.attachments[0].content,'base64'))).getPageCount(),1);
+        enviados++;
+        return Response.json({id:'demo'});
+    });
+    try {
+        const cfg=await (await api('deudas/smtp',null,gerente)).json();
+        assert.equal(cfg.mode,'resend');
+        assert(!JSON.stringify(cfg).includes(clave));
+        assert.equal((await api('deudas/probar-correo',{destino})).status,403);
+        assert.equal((await api('deudas/probar-correo',{destino},gerente)).status,200);
+        assert.equal(enviados,1);
+        assert.deepEqual((await db.preferencias('smtp:config'))['smtp:config'],anterior);
+    } finally {
+        process.env.RESEND_API_KEY='';
+        await db.guardar('smtp:config',null);
+    }
 });
 
 test('Cuotas sin perder céntimos y rechazo de duplicados',async () => {

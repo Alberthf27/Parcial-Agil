@@ -87,7 +87,7 @@ function smtpEnv() {
     const host = (process.env.SMTP_HOST || '').trim();
     const user = (process.env.SMTP_USER || '').trim();
     const pass = (process.env.SMTP_PASS || '').trim();
-    const from = (process.env.SMTP_FROM || '').trim() || user;
+    const from = (process.env.SMTP_FROM || '').trim() || (apiKey.startsWith('re_') ? 'onboarding@resend.dev' : user);
     const port = Number(process.env.SMTP_PORT || 587);
     if (apiKey) {
         const provider = apiKey.startsWith('re_') ? 'resend' : 'brevo';
@@ -98,6 +98,8 @@ function smtpEnv() {
 }
 
 async function obtenerSmtp() {
+    const servidor = smtpEnv();
+    if (servidor?.apiKey) return servidor;
     const prefs = await db.preferencias('smtp:config');
     const saved = prefs['smtp:config'];
     if (saved && typeof saved === 'object') {
@@ -152,10 +154,10 @@ async function correoListo() {
     return await smtpListoAsync() && Boolean(await correoGuardado());
 }
 
-async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes, content }) {
-    const filename = 'deudas-' + mes + '.pdf';
-    const subject = 'CashFlow Guard | Reporte ' + mes;
-    const text = 'Se adjunta el reporte de vencimientos y pagos del periodo ' + mes + '.';
+async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes, content, prueba }) {
+    const filename = prueba ? 'prueba-cashflow.pdf' : 'deudas-' + mes + '.pdf';
+    const subject = prueba ? 'CashFlow Guard | Prueba de entrega PDF' : 'CashFlow Guard | Reporte ' + mes;
+    const text = prueba ? 'Este PDF contiene únicamente datos ficticios.' : 'Se adjunta el reporte de vencimientos y pagos del periodo ' + mes + '.';
     const base64 = content.toString('base64');
 
     if (mode === 'resend') {
@@ -176,7 +178,7 @@ async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes,
             })
         });
         const data = await res.json().catch(() => ({}));
-        exigir(res.ok, `Resend rechazó el envío: ${data.message || data.name || res.status}`, 502);
+        exigir(res.ok && data.id, `Resend rechazó el envío: ${data.message || data.name || res.status}`, 502);
         return;
     }
 
@@ -204,6 +206,17 @@ async function enviarPorHttpsApi({ mode, apiKey, user, from, correoDestino, mes,
     });
     const data = await res.json().catch(() => ({}));
     exigir(res.ok, `Brevo rechazó el envío: ${data.message || data.code || res.status}`, 502);
+}
+
+async function enviarPrueba(destino) {
+    const smtp = await obtenerSmtp();
+    exigir(smtp?.apiKey, 'Configura Resend o Brevo y guarda los cambios antes de probar.', 503);
+    exigir(typeof destino === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destino), 'Indica el correo de destino.');
+    const content = await generarPDF('Prueba de entrega PDF', [{
+        titulo:'Ejemplo ficticio · Sin valor contable',
+        lineas:['Material de oficina  |  S/ 25.90', 'Generado en Lima el ' + ahoraPeru().slice(0,16)]
+    }]);
+    await enviarPorHttpsApi({...smtp,correoDestino:destino,content,prueba:true});
 }
 
 async function enviar(mes, destino) {
@@ -252,4 +265,4 @@ async function enviar(mes, destino) {
     return correoDestino;
 }
 
-module.exports = {anual, deudas, mensual, enviar, correoListo, smtpListo, smtpListoAsync, obtenerSmtp, correoGuardado, mesRelativo, generarPDF};
+module.exports = {anual, deudas, mensual, enviar, enviarPrueba, correoListo, smtpListo, smtpListoAsync, obtenerSmtp, correoGuardado, mesRelativo, generarPDF};

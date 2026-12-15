@@ -242,6 +242,16 @@ window.AdminModules = (() => {
             }
             if (el('smtp-from')) el('smtp-from').value = cfg.from || '';
             if (el('smtp-destinatario')) el('smtp-destinatario').value = cfg.destinatario || '';
+            const administrado = cfg.origen === 'env' && cfg.hasApiKey;
+            for (const campo of ['api-key','user','from','pass','host','port']) {
+                el('smtp-'+campo).disabled = administrado;
+            }
+            if (administrado) {
+                el('smtp-ayuda').textContent = cfg.mode === 'resend' && cfg.from.includes('@resend.dev')
+                    ? 'Resend configurado en el servidor. Solo puedes enviar al correo de registro hasta verificar un dominio.'
+                    : 'El servidor administra las credenciales. Puedes cambiar el destinatario.';
+                el('btn-guardar-smtp').textContent = 'Guardar destinatario';
+            }
         } catch (err) {
             if (estado) estado.textContent = 'No se pudo verificar';
         }
@@ -344,6 +354,33 @@ window.AdminModules = (() => {
 
         const formSmtp = el('form-smtp-config');
         if (formSmtp) {
+            el('smtp-api-key').addEventListener('input', () => {
+                const clave = el('smtp-api-key').value.trim();
+                if (clave.startsWith('re_') && (!el('smtp-user').value || el('smtp-user').value.endsWith('@gmail.com'))) {
+                    el('smtp-user').value = 'onboarding@resend.dev';
+                }
+                if (clave.startsWith('xkeysib-') && el('smtp-user').value === 'onboarding@resend.dev') {
+                    el('smtp-user').value = '';
+                }
+            });
+            el('btn-probar-correo').onclick = async () => {
+                const estado = el('smtp-prueba-estado');
+                if (el('smtp-api-key').value.trim()) {
+                    estado.textContent = 'Guarda la clave antes de enviar el PDF de prueba.';
+                    return;
+                }
+                const destino = el('smtp-destinatario').value.trim();
+                if (!destino || !el('smtp-destinatario').checkValidity()) {
+                    estado.textContent = 'Ingresa un destinatario válido para la prueba.';
+                    return;
+                }
+                await window.conCarga(el('btn-probar-correo'),'Enviando...',async()=>{
+                    try {
+                        await api('/api/deudas/probar-correo',{destino},'POST');
+                        estado.textContent = 'El servicio aceptó el PDF. Revisa la bandeja de entrada y spam de ' + destino + '.';
+                    } catch (err) { estado.textContent = err.message; }
+                });
+            };
             formSmtp.onsubmit = async (e) => {
                 e.preventDefault();
                 const btn = el('btn-guardar-smtp');

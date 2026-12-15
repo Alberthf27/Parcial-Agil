@@ -109,6 +109,15 @@ async function revisar(enviarPush = enviarNotificacion) {
 }
 
 function iniciar() {
+    const destino = process.env.CORREO_PRUEBA_INICIAL?.trim();
+    if (destino) {
+        const clave = 'prueba:correo:' + crypto.createHash('sha256').update(destino).digest('hex');
+        db.guardar(clave,true,true).then(async reservado => {
+            if (!reservado) return;
+            await require('./reportes').enviarPrueba(destino);
+            console.log('PDF de prueba aceptado por el proveedor.');
+        }).catch(e => console.error('Falló el PDF de prueba inicial', e.estadoHttp || e.name));
+    }
     const ejecutar = () => revisar().catch(e=>console.error('Error en entregas programadas',e.code || e.name));
     ejecutar();
     setInterval(ejecutar, 5*60*1000).unref();
