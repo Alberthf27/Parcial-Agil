@@ -181,7 +181,22 @@ window.AsistenteModule = {
         filtroEst.onchange = () => {
             resetYcargar();
         };
-        if (btnRefresh) btnRefresh.onclick = resetYcargar;
+        if (btnRefresh) {
+            btnRefresh.onclick = async () => {
+                btnRefresh.disabled = true;
+                const icon = btnRefresh.querySelector('svg, i');
+                if (icon) icon.classList.add('animate-spin');
+                try {
+                    configurarPeriodo(filtroAnio, filtroMes, filtroEst.value === 'pagado');
+                    AsistenteModule.paginaActual = 1;
+                    await AsistenteModule.cargarObligaciones();
+                    window.Toast?.info('Obligaciones actualizadas.');
+                } finally {
+                    if (icon) icon.classList.remove('animate-spin');
+                    btnRefresh.disabled = false;
+                }
+            };
+        }
 
         if (buscador) {
             let timeoutId = null;
