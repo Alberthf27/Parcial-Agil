@@ -76,14 +76,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Cerrar al hacer clic en el fondo oscuro
-    document.querySelectorAll('.modal-backdrop').forEach(modal => {
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) {
-                modal.classList.add('hidden');
-            }
-        });
-    });
+    // Los modales solo se cierran desde sus botones (Cancelar / X) para evitar pérdida accidental de datos.
 
 
 

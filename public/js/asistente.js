@@ -318,13 +318,41 @@ window.AsistenteModule = {
             if (calcTasaLbl) calcTasaLbl.textContent = tasa + '% ' + (tipoInteres === 'compuesto' ? 'TEM' : tipoInteres === 'simple_mensual' ? 'mensual' : 'total');
             if (calcInteres) calcInteres.textContent = `+ S/ ${interesCalculado.toFixed(2)}`;
             if (calcTotal) calcTotal.textContent = `S/ ${totalDeuda.toFixed(2)}`;
-            if (displayMontoCuota) displayMontoCuota.textContent = resto
-                ? `${resto} × S/ ${((minimo + 1) / 100).toFixed(2)} y ${cuotas - resto} × ${cuotaBase}`
-                : cuotaBase;
+            const cuotaPrincipal = ((minimo + (resto > 0 ? 1 : 0)) / 100).toFixed(2);
+            if (displayMontoCuota) displayMontoCuota.textContent = `S/ ${cuotaPrincipal}`;
 
             if (inputEmision && inputEmision.value && calcDiaMesPreview) {
                 const dia = inputEmision.value.split('-')[2] || '--';
                 calcDiaMesPreview.textContent = dia;
+            }
+
+            const tbodyCrono = document.getElementById('tabla-cronograma-prestamo');
+            if (tbodyCrono) {
+                tbodyCrono.replaceChildren();
+                const fechaBase = inputEmision?.value || horaLima().slice(0, 10);
+                const [y0, m0, d0] = fechaBase.split('-').map(Number);
+                for (let i = 0; i < cuotas; i++) {
+                    const montoCents = minimo + (i < resto ? 1 : 0);
+                    const targetMonthIdx = (m0 - 1) + i;
+                    const yr = y0 + Math.floor(targetMonthIdx / 12);
+                    const mo = (targetMonthIdx % 12) + 1;
+                    const ultimoDia = new Date(yr, mo, 0).getDate();
+                    const dy = Math.min(d0 || 1, ultimoDia);
+                    const fechaStr = `${String(dy).padStart(2, '0')}-${String(mo).padStart(2, '0')}-${yr}`;
+
+                    const tr = document.createElement('tr');
+                    const tdNum = document.createElement('td');
+                    tdNum.className = 'px-2 py-1 font-medium text-slate-700';
+                    tdNum.textContent = `Cuota ${i + 1} de ${cuotas}`;
+                    const tdFec = document.createElement('td');
+                    tdFec.className = 'px-2 py-1 font-mono text-slate-600';
+                    tdFec.textContent = fechaStr;
+                    const tdImp = document.createElement('td');
+                    tdImp.className = 'px-2 py-1 font-mono font-semibold text-right text-slate-900';
+                    tdImp.textContent = `S/ ${(montoCents / 100).toFixed(2)}`;
+                    tr.append(tdNum, tdFec, tdImp);
+                    tbodyCrono.append(tr);
+                }
             }
         };
 

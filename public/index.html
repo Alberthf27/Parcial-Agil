@@ -1414,20 +1414,7 @@
                         <span class="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded">Cálculo en Tiempo Real</span>
                     </div>
 
-                    <div class="grid grid-cols-3 gap-2">
-                        <div>
-                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo de Interés</label>
-                            <select id="crear-tipo-interes" class="w-full px-1.5 py-1 rounded bg-white border border-slate-300 text-xs font-semibold text-slate-800">
-                                <option value="simple" selected>Simple (% total)</option>
-                                <option value="simple_mensual">Simple (% mensual)</option>
-                                <option value="compuesto">Compuesto (TEM %)</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label id="lbl-crear-interes" class="block text-[10px] font-bold text-slate-600 mb-0.5">Tasa (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" id="crear-interes" value="0" placeholder="0.0"
-                                class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs font-mono font-bold text-slate-800">
-                        </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                             <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Modalidad</label>
                             <div class="grid grid-cols-2 gap-1 pt-0.5">
@@ -1440,6 +1427,19 @@
                                     <span>Cuotas</span>
                                 </label>
                             </div>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold text-slate-600 mb-0.5">Tipo de Interés</label>
+                            <select id="crear-tipo-interes" class="w-full px-1.5 py-1 rounded bg-white border border-slate-300 text-xs font-semibold text-slate-800">
+                                <option value="simple" selected>Simple (% total)</option>
+                                <option value="simple_mensual">Simple (% mensual)</option>
+                                <option value="compuesto">Compuesto (TEM %)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label id="lbl-crear-interes" class="block text-[10px] font-bold text-slate-600 mb-0.5">Tasa (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" id="crear-interes" value="0" placeholder="0.0"
+                                class="w-full px-2 py-1 rounded bg-white border border-slate-300 text-xs font-mono font-bold text-slate-800">
                         </div>
                     </div>
 
@@ -1479,6 +1479,22 @@
                                 <div class="bg-blue-600 text-white p-1 rounded shadow-2xs">
                                     <span class="block text-[9px] text-blue-100 uppercase font-semibold">Cuota/Mes</span>
                                     <span id="display-monto-cuota" class="text-[11px] font-bold font-mono text-white">S/ 0.00</span>
+                                </div>
+                            </div>
+
+                            <!-- Cronograma mensual claro -->
+                            <div class="pt-1.5 border-t border-slate-100">
+                                <div class="max-h-32 overflow-y-auto rounded border border-slate-200">
+                                    <table class="w-full text-[11px] text-left border-collapse">
+                                        <thead class="bg-slate-100 text-slate-600 sticky top-0">
+                                            <tr>
+                                                <th class="px-2 py-1 font-semibold">Cuota</th>
+                                                <th class="px-2 py-1 font-semibold">Vencimiento</th>
+                                                <th class="px-2 py-1 font-semibold text-right">A pagar</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="tabla-cronograma-prestamo" class="divide-y divide-slate-100 bg-white"></tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
