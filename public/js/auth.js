@@ -197,6 +197,7 @@ function renderAppView() {
     if (window.AdminModules?.bindEvents) window.AdminModules.bindEvents();
     if (window.ProveedoresModule?.bindEvents) window.ProveedoresModule.bindEvents();
 
+    document.body.dataset.rol = user.rol || '';
     if (user.rol === 'gerente') {
         Object.entries(navButtons).forEach(([key, btn]) => {
             if (!btn) return;
@@ -207,7 +208,7 @@ function renderAppView() {
     } else {
         Object.entries(navButtons).forEach(([key, btn]) => {
             if (!btn) return;
-            if (key === 'asistente' || key === 'salidas') {
+            if (key === 'asistente' || key === 'salidas' || key === 'proveedores') {
                 btn.classList.remove('hidden');
                 btn.onclick = () => switchModule(key);
             } else {

@@ -527,6 +527,28 @@ window.PagoMP = (() => {
         if (cont) cont.innerHTML = '';
     }
 
+    function mostrarConfirmacionPago(resp, item) {
+        const modal = el('confirmacion-modal');
+        if (!modal) return;
+        const ob = resp?.obligacion || item || {};
+        const conf = resp?.confirmacion_pasarela || ob.confirmacion_pasarela || {};
+        const monto = Number(ob.monto ?? item?.monto ?? conf.amount ?? 0);
+        const idDeuda = ob.id || item?.id;
+        if (el('conf-mensaje')) el('conf-mensaje').textContent = resp?.mensaje || 'Pago procesado y certificado automáticamente.';
+        if (el('conf-beneficiario')) el('conf-beneficiario').textContent = ob.beneficiario || item?.beneficiario || '—';
+        if (el('conf-concepto')) el('conf-concepto').textContent = ob.descripcion || item?.descripcion || '—';
+        if (el('conf-monto')) el('conf-monto').textContent = `S/ ${monto.toFixed(2)}`;
+        if (el('conf-medio')) el('conf-medio').textContent = ob.metodo_pago || `MP · Tarjeta${conf.last_four_digits ? ' •••• ' + conf.last_four_digits : ''}`;
+        if (el('conf-operacion')) el('conf-operacion').textContent = ob.nro_operacion || (resp?.paymentId ? `MP-${String(resp.paymentId).slice(-12)}` : '—');
+        if (el('conf-estado')) el('conf-estado').textContent = `${conf.status || 'processed'} / ${conf.status_detail || 'accredited'}`;
+        const linkPdf = el('conf-pdf');
+        if (linkPdf && idDeuda) linkPdf.href = `/api/obligaciones/${idDeuda}/comprobante`;
+        const btnCerrar = el('conf-cerrar');
+        if (btnCerrar) btnCerrar.onclick = () => modal.close();
+        if (window.lucide) window.lucide.createIcons();
+        if (!modal.open) modal.showModal();
+    }
+
     async function abrirPagoDirecto(item) {
         itemActual = item;
         try {
@@ -694,6 +716,7 @@ window.PagoMP = (() => {
                         dialogo.close();
                         document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
                         Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
+                        mostrarConfirmacionPago(resp, itemActual);
                         if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
                     } catch (err) {
                         if (cvvInput) cvvInput.value = '';
@@ -753,6 +776,7 @@ window.PagoMP = (() => {
                         el('orden').close();
                         document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');
                         Toast.success(resp.mensaje || 'Pago con tarjeta aprobado y certificado.');
+                        mostrarConfirmacionPago(resp, itemActual);
                         if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
                     }).catch((err) => {
                         el('orden-estado').textContent = err.message || 'No se pudo procesar el pago con tarjeta.';

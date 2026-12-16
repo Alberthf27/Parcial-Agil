@@ -137,39 +137,47 @@ window.ProveedoresModule = (() => {
             badge.textContent = p.activo !== false ? 'Activo' : 'Archivado';
             tdEstado.append(badge);
 
+            const esGerente = document.body.dataset.rol === 'gerente';
             const tdAcc = document.createElement('td');
             tdAcc.className = 'text-center whitespace-nowrap';
-            const accWrap = document.createElement('div');
-            accWrap.className = 'inline-flex flex-col gap-1 min-w-[68px]';
+            if (!esGerente) {
+                const spanLectura = document.createElement('span');
+                spanLectura.className = 'text-[11px] text-slate-400 font-medium';
+                spanLectura.textContent = 'Solo lectura';
+                tdAcc.append(spanLectura);
+            } else {
+                const accWrap = document.createElement('div');
+                accWrap.className = 'inline-flex flex-col gap-1 min-w-[68px]';
 
-            const btnEdit = document.createElement('button');
-            btnEdit.type = 'button';
-            btnEdit.className = 'px-2 py-1 rounded border border-slate-400 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700';
-            btnEdit.textContent = 'Editar';
-            btnEdit.onclick = () => llenarForm(p);
-            accWrap.append(btnEdit);
+                const btnEdit = document.createElement('button');
+                btnEdit.type = 'button';
+                btnEdit.className = 'px-2 py-1 rounded border border-slate-400 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700';
+                btnEdit.textContent = 'Editar';
+                btnEdit.onclick = () => llenarForm(p);
+                accWrap.append(btnEdit);
 
-            const btnToggle = document.createElement('button');
-            btnToggle.type = 'button';
-            const estaActivo = p.activo !== false;
-            btnToggle.className = estaActivo
-                ? 'px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-800'
-                : 'px-2 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-800';
-            btnToggle.textContent = estaActivo ? 'Archivar' : 'Activar';
-            btnToggle.onclick = async () => {
-                await window.conCarga(btnToggle, estaActivo ? '...' : '...', async () => {
-                    try {
-                        const res = await API.cambiarEstadoProveedor(p.id, !estaActivo);
-                        if (!res.ok) return Toast.error(res.mensaje || 'No se pudo cambiar el estado.');
-                        Toast.success(estaActivo ? 'Proveedor archivado.' : 'Proveedor reactivado.');
-                        await cargar();
-                    } catch {
-                        Toast.error('Error de conexión.');
-                    }
-                });
-            };
-            accWrap.append(btnToggle);
-            tdAcc.append(accWrap);
+                const btnToggle = document.createElement('button');
+                btnToggle.type = 'button';
+                const estaActivo = p.activo !== false;
+                btnToggle.className = estaActivo
+                    ? 'px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-semibold text-amber-800'
+                    : 'px-2 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-semibold text-emerald-800';
+                btnToggle.textContent = estaActivo ? 'Archivar' : 'Activar';
+                btnToggle.onclick = async () => {
+                    await window.conCarga(btnToggle, estaActivo ? '...' : '...', async () => {
+                        try {
+                            const res = await API.cambiarEstadoProveedor(p.id, !estaActivo);
+                            if (!res.ok) return Toast.error(res.mensaje || 'No se pudo cambiar el estado.');
+                            Toast.success(estaActivo ? 'Proveedor archivado.' : 'Proveedor reactivado.');
+                            await cargar();
+                        } catch {
+                            Toast.error('Error de conexión.');
+                        }
+                    });
+                };
+                accWrap.append(btnToggle);
+                tdAcc.append(accWrap);
+            }
 
             tr.append(tdRuc, tdNombre, tdBanco, tdEstado, tdAcc);
             tbody.append(tr);
@@ -334,6 +342,8 @@ window.ProveedoresModule = (() => {
     }
 
     async function cargar() {
+        const esGerente = document.body.dataset.rol === 'gerente';
+        el('form-proveedor')?.parentElement?.classList.toggle('hidden', !esGerente);
         const tbody = el('tabla-proveedores');
         if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-xs text-slate-400">Cargando proveedores...</td></tr>';
         try {
