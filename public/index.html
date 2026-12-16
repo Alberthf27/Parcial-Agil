@@ -12,7 +12,7 @@
     <script src="https://www.mercadopago.com/v2/security.js" view="checkout" defer></script>
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body class="bg-slate-100 text-slate-900 antialiased h-screen overflow-hidden flex flex-col font-sans">
+<body class="bg-slate-100 text-slate-900 antialiased min-h-screen md:h-screen md:overflow-hidden flex flex-col font-sans">
 
     <!-- ========================================== -->
     <!-- 1. VISTA DE INICIO DE SESIÓN (LOGIN)      -->
@@ -72,7 +72,7 @@
     <!-- ========================================== -->
     <!-- 2. APLICACIÓN PRINCIPAL CON SIDEBAR BENTO  -->
     <!-- ========================================== -->
-    <div id="view-app" class="hidden flex-1 flex h-screen overflow-hidden relative">
+    <div id="view-app" class="hidden flex-1 flex min-h-screen md:h-screen md:overflow-hidden relative">
         <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-slate-950/50 z-30 md:hidden"></div>
         <!-- SIDEBAR IZQUIERDA DE MÓDULOS -->
         <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-40 w-60 md:w-56 -translate-x-full md:translate-x-0 md:static app-sidebar flex flex-col justify-between flex-shrink-0 transition-transform duration-200">
@@ -163,7 +163,7 @@
         </aside>
 
         <!-- ÁREA PRINCIPAL BENTO GRID -->
-        <div class="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-100">
+        <div class="flex-1 flex flex-col min-w-0 md:overflow-hidden bg-slate-100">
             
             <!-- Barra Superior Responsive -->
             <header class="min-h-12 bg-white border-b border-slate-300 px-3 md:px-4 py-2 md:py-0 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
@@ -373,9 +373,17 @@
                             </table>
                         </div>
 
-                        <!-- Footer con Paginación Asistente -->
-                        <div class="p-2 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs text-slate-600 flex-shrink-0">
-                            <span id="info-paginacion-asistente">Mostrando 0 registros</span>
+                        <!-- Footer con Paginación Asistente y Reporte Mensual separado -->
+                        <div class="p-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 flex-shrink-0">
+                            <div class="flex items-center gap-3 flex-wrap">
+                                <span id="info-paginacion-asistente">Mostrando 0 registros</span>
+                                <button type="button" id="btn-reporte-mensual-obligaciones"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold text-xs transition-subtle whitespace-nowrap"
+                                    title="Abrir reporte mensual PDF (incluye deudas pagadas y pendientes)">
+                                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                                    <span>Reporte mensual PDF</span>
+                                </button>
+                            </div>
                             <div class="flex items-center gap-2">
                                 <span id="badge-pagina-asistente" class="font-mono font-semibold px-2 py-0.5 bg-white border border-slate-200 rounded text-slate-700">1 / 1</span>
                                 <button type="button" id="btn-prev-asistente" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed">

@@ -105,17 +105,23 @@ window.AsistenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
-        const btnReporteMensual = document.getElementById('btn-reporte-mensual-asistente');
-        if (btnReporteMensual) {
-            btnReporteMensual.onclick = () => {
-                const ahoraLima = new Date(Date.now() - 5 * 3600000);
+        const abrirReporteMensual = (usarFiltroObligaciones = false) => {
+            const ahoraLima = new Date(Date.now() - 5 * 3600000);
+            let periodo = `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
+            if (usarFiltroObligaciones) {
+                const a = document.getElementById('filtro-anio-asistente')?.value;
+                const m = document.getElementById('filtro-mes-asistente')?.value;
+                if (a && a !== 'todos' && m && m !== 'todos') periodo = `${a}-${String(m).padStart(2, '0')}`;
+            } else {
                 const mesPagados = document.getElementById('filtro-mes-pagados')?.value;
-                const periodo = mesPagados && /^\d{4}-\d{2}$/.test(mesPagados)
-                    ? mesPagados
-                    : `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
-                window.open(`/api/deudas/mensual?mes=${encodeURIComponent(periodo)}`, '_blank', 'noopener');
-            };
-        }
+                if (mesPagados && /^\d{4}-\d{2}$/.test(mesPagados)) periodo = mesPagados;
+            }
+            window.open(`/api/deudas/mensual?mes=${encodeURIComponent(periodo)}`, '_blank', 'noopener');
+        };
+        const btnReporteMensual = document.getElementById('btn-reporte-mensual-asistente');
+        if (btnReporteMensual) btnReporteMensual.onclick = () => abrirReporteMensual(false);
+        const btnReporteOblig = document.getElementById('btn-reporte-mensual-obligaciones');
+        if (btnReporteOblig) btnReporteOblig.onclick = () => abrirReporteMensual(true);
         const btnMenuToggle = document.getElementById('btn-nuevo-menu-toggle');
         const menuNuevo = document.getElementById('menu-nuevo-opciones');
         if (btnMenuToggle && menuNuevo) {
