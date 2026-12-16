@@ -1204,5 +1204,92 @@ window.AsistenteModule = {
 
         document.getElementById('modal-anular-obligacion').classList.remove('hidden');
         if (window.lucide) window.lucide.createIcons();
+    },
+
+    pagadosBound: false,
+    cargarPagados: async () => {
+        const tbody = document.getElementById('tabla-pagados');
+        const resumen = document.getElementById('resumen-pagados');
+        const buscador = document.getElementById('buscador-pagados');
+        const filtroMes = document.getElementById('filtro-mes-pagados');
+        if (!AsistenteModule.pagadosBound) {
+            AsistenteModule.pagadosBound = true;
+            buscador?.addEventListener('input', () => AsistenteModule.cargarPagados());
+            filtroMes?.addEventListener('change', () => AsistenteModule.cargarPagados());
+            document.getElementById('btn-refresh-pagados')?.addEventListener('click', () => AsistenteModule.cargarPagados());
+            document.getElementById('btn-limpiar-mes-pagados')?.addEventListener('click', () => {
+                if (filtroMes) filtroMes.value = '';
+                AsistenteModule.cargarPagados();
+            });
+        }
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-xs text-slate-400">Cargando historial de pagos...</td></tr>';
+        try {
+            const params = new URLSearchParams();
+            if (filtroMes?.value) params.set('mes', filtroMes.value);
+            if (buscador?.value?.trim()) params.set('q', buscador.value.trim());
+            const r = await fetch('/api/obligaciones/pagadas' + (params.toString() ? '?' + params : ''), { cache: 'no-store' });
+            const data = await r.json();
+            if (!r.ok || !data.ok) throw new Error(data.mensaje || 'No se pudo cargar el historial de pagos.');
+            const pagos = data.pagos || [];
+            if (resumen) {
+                resumen.textContent = `${pagos.length} pago${pagos.length === 1 ? '' : 's'} · S/ ${Number(data.totalMonto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+            if (!tbody) return;
+            if (!pagos.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center py-10 text-xs text-slate-500">No hay pagos registrados para el filtro seleccionado.</td></tr>';
+                return;
+            }
+            tbody.replaceChildren();
+            for (const p of pagos) {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 border-b border-slate-200';
+                const tdFecha = document.createElement('td');
+                tdFecha.className = 'font-mono text-xs text-slate-700 whitespace-nowrap';
+                tdFecha.textContent = `${p.fecha_pago || '—'} ${p.hora_pago || ''}`.trim();
+
+                const tdBen = document.createElement('td');
+                tdBen.className = 'text-xs';
+                const dNom = document.createElement('div');
+                dNom.className = 'font-semibold text-slate-900';
+                dNom.textContent = p.beneficiario;
+                const dRuc = document.createElement('div');
+                dRuc.className = 'font-mono text-[11px] text-slate-500';
+                dRuc.textContent = p.ruc_beneficiario || 'Sin RUC/DNI';
+                tdBen.append(dNom, dRuc);
+
+                const tdDesc = document.createElement('td');
+                tdDesc.className = 'text-xs text-slate-800';
+                tdDesc.textContent = p.descripcion;
+
+                const tdMet = document.createElement('td');
+                tdMet.className = 'text-xs text-slate-700';
+                tdMet.textContent = p.metodo_pago || '—';
+
+                const tdOp = document.createElement('td');
+                tdOp.className = 'font-mono text-xs text-slate-800 font-semibold';
+                tdOp.textContent = p.nro_operacion || '—';
+
+                const tdMonto = document.createElement('td');
+                tdMonto.className = 'text-right font-mono-numbers text-xs font-bold text-emerald-700 whitespace-nowrap';
+                tdMonto.textContent = `S/ ${Number(p.monto || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+                const tdPdf = document.createElement('td');
+                tdPdf.className = 'text-center whitespace-nowrap';
+                const aPdf = document.createElement('a');
+                aPdf.href = p.comprobante_url || `/api/obligaciones/${p.id}/comprobante`;
+                aPdf.target = '_blank';
+                aPdf.rel = 'noopener';
+                aPdf.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-semibold';
+                aPdf.textContent = 'Ver PDF';
+                tdPdf.append(aPdf);
+
+                tr.append(tdFecha, tdBen, tdDesc, tdMet, tdOp, tdMonto, tdPdf);
+                tbody.append(tr);
+            }
+            if (window.lucide) window.lucide.createIcons();
+        } catch (err) {
+            if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-xs text-rose-600">No se pudo cargar el historial de pagos.</td></tr>';
+            window.Toast?.error(err.message);
+        }
     }
 };

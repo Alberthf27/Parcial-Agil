@@ -102,6 +102,12 @@
                         </div>
                     </button>
 
+                    <button type="button" id="nav-btn-pagados"
+                        class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
+                        <i data-lucide="check-circle-2" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
+                        <span>Pagos realizados</span>
+                    </button>
+
                     <button type="button" id="nav-btn-gerente"
                         class="w-full flex items-center justify-between px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
                         <div class="flex items-center gap-2.5">
@@ -609,6 +615,50 @@
                 </section>
 
                 <!-- ========================================== -->
+                <!-- MÓDULO: HISTORIAL DE PAGOS REALIZADOS      -->
+                <!-- ========================================== -->
+                <section id="module-pagados" class="hidden flex-1 flex flex-col min-h-0 space-y-3">
+                    <div class="bg-white rounded-md border border-slate-300 shadow-xs flex-1 flex flex-col min-h-0 overflow-hidden">
+                        <div class="px-4 py-3 bg-slate-50 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2.5">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <div class="relative w-60">
+                                    <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                                    <input type="text" id="buscador-pagados" placeholder="Buscar proveedor, N° operación..."
+                                        class="w-full pl-8 pr-2.5 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-900">
+                                </div>
+                                <input type="month" id="filtro-mes-pagados"
+                                    class="px-2.5 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-700 font-medium">
+                                <button type="button" id="btn-limpiar-mes-pagados" class="px-2 py-1.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-xs text-slate-600">
+                                    Todos los meses
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="resumen-pagados" class="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1">0 pagos · S/ 0.00</span>
+                                <button type="button" id="btn-refresh-pagados" class="p-1.5 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-700" title="Actualizar historial">
+                                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="flex-1 overflow-auto">
+                            <table class="w-full text-left border-collapse dense-table">
+                                <thead class="sticky top-0 z-10">
+                                    <tr>
+                                        <th class="w-32">Fecha / Hora</th>
+                                        <th>Beneficiario / RUC</th>
+                                        <th>Concepto</th>
+                                        <th class="w-40">Método</th>
+                                        <th class="w-36">N° Operación</th>
+                                        <th class="text-right w-28">Importe</th>
+                                        <th class="text-center w-28">Constancia</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-pagados"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ========================================== -->
                 <!-- MÓDULO: CATÁLOGO DE PROVEEDORES            -->
                 <!-- ========================================== -->
                 <section id="module-proveedores" class="hidden flex-1 overflow-y-auto">
@@ -716,7 +766,17 @@
                                 <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-xs bg-emerald-500 inline-block"></span>Liquidado</span>
                             </div>
                         </div>
+                        <div class="flex flex-wrap items-center gap-3 text-xs">
+                            <select id="anual-metrica" aria-label="Comparar por" class="border rounded-md p-2 bg-white">
+                                <option value="total">Deuda total</option><option value="saldo">Solo pendiente</option><option value="liquidado">Solo liquidado</option>
+                            </select>
+                            <button id="anual-max" class="border rounded-md px-3 py-2 text-blue-800 font-semibold">Mes con mayor importe</button>
+                            <button id="anual-hoy" class="border rounded-md px-3 py-2">Mes actual</button>
+                            <span id="anual-hora" role="status" class="ml-auto text-slate-500"></span>
+                            <button id="anual-recargar" class="text-blue-700 font-semibold">Actualizar</button>
+                        </div>
                         <div class="overflow-x-auto"><div id="barras"></div></div>
+                        <p class="text-xs font-medium text-slate-600" id="anual-comparacion"></p>
                     </div>
 
                     <div class="bento-card p-5 space-y-3" aria-live="polite">
@@ -730,6 +790,13 @@
                             </div>
                         </div>
                         <div id="resumen-mes-anual" class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"></div>
+                        <div class="flex flex-wrap gap-2 items-center text-xs">
+                            <input id="anual-buscar" type="search" aria-label="Buscar pendientes" placeholder="Beneficiario, concepto o documento" class="border rounded-md p-2 flex-1 min-w-[210px]">
+                            <select id="anual-orden" aria-label="Ordenar pendientes" class="border rounded-md bg-white p-2">
+                                <option value="fecha">Por vencimiento</option><option value="monto">Mayor importe</option>
+                            </select>
+                            <span id="anual-coincidencias" class="text-slate-600"></span>
+                        </div>
                         <div id="filas-detalle" class="overflow-x-auto"></div>
                     </div>
                 </section>

@@ -208,6 +208,53 @@ router.get('/', async (req, res) => {
     }
 });
 
+// ==========================================
+// GET /api/obligaciones/pagadas — Historial de pagos realizados (gerente y asistente)
+// ==========================================
+router.get('/pagadas', async (req, res) => {
+    try {
+        const { mes, q } = req.query;
+        const result = await db.query('SELECT * FROM obligaciones WHERE estado = $1 ORDER BY fecha_pago DESC, id DESC', ['pagado']);
+        let list = result.rows.map(o => ({
+            id: o.id,
+            beneficiario: o.beneficiario,
+            ruc_beneficiario: o.ruc_beneficiario || '',
+            descripcion: o.descripcion,
+            categoria: o.categoria,
+            monto: Number(o.monto || 0),
+            fecha_vencimiento: o.fecha_vencimiento instanceof Date ? o.fecha_vencimiento.toISOString().slice(0, 10) : (o.fecha_vencimiento || ''),
+            fecha_pago: o.fecha_pago instanceof Date ? o.fecha_pago.toISOString().slice(0, 10) : (o.fecha_pago || ''),
+            hora_pago: o.hora_pago || '',
+            nro_operacion: o.nro_operacion || '',
+            metodo_pago: o.metodo_pago || '',
+            comprobante_url: o.comprobante_url || `/api/obligaciones/${o.id}/comprobante`,
+            confirmacion_pasarela: o.confirmacion_pasarela || null
+        }));
+
+        if (mes && /^\d{4}-\d{2}$/.test(String(mes))) {
+            list = list.filter(o => o.fecha_pago.startsWith(String(mes)));
+        }
+        if (q && String(q).trim()) {
+            const term = String(q).trim().toLowerCase();
+            list = list.filter(o =>
+                o.beneficiario.toLowerCase().includes(term) ||
+                o.descripcion.toLowerCase().includes(term) ||
+                o.ruc_beneficiario.toLowerCase().includes(term) ||
+                o.nro_operacion.toLowerCase().includes(term) ||
+                o.metodo_pago.toLowerCase().includes(term)
+            );
+        }
+
+        list.sort((a, b) => (`${b.fecha_pago} ${b.hora_pago}`).localeCompare(`${a.fecha_pago} ${a.hora_pago}`) || b.id - a.id);
+        const totalMonto = list.reduce((acc, o) => acc + Math.round(o.monto * 100), 0) / 100;
+
+        res.json({ ok: true, total: list.length, totalMonto, pagos: list });
+    } catch (error) {
+        console.error('Error en GET /api/obligaciones/pagadas:', error);
+        res.status(500).json({ ok: false, mensaje: 'Error interno al consultar historial de pagos.' });
+    }
+});
+
 const manejar = fn => (req,res,next) => fn(req,res).catch(next);
 
 async function confirmarProveedor(req, res, fila) {

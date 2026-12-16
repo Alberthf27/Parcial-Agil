@@ -112,6 +112,7 @@ function renderAppView() {
     const navButtons = {
         salidas: document.getElementById('nav-btn-salidas'),
         asistente: document.getElementById('nav-btn-asistente'),
+        pagados: document.getElementById('nav-btn-pagados'),
         gerente: document.getElementById('nav-btn-gerente'),
         proveedores: document.getElementById('nav-btn-proveedores'),
         anual: document.getElementById('ver-anual'),
@@ -123,6 +124,7 @@ function renderAppView() {
     const sections = {
         salidas: document.getElementById('module-salidas'),
         asistente: moduleAsistente,
+        pagados: document.getElementById('module-pagados'),
         gerente: moduleGerente,
         proveedores: document.getElementById('module-proveedores'),
         anual: document.getElementById('module-anual'),
@@ -134,6 +136,7 @@ function renderAppView() {
     const titles = {
         salidas: 'Salidas Bancarias (Conciliación)',
         asistente: 'Control de Obligaciones y Pagos',
+        pagados: 'Historial de Pagos Realizados',
         gerente: 'Panel de deudas y reportes',
         proveedores: 'Catálogo de Proveedores',
         anual: 'Evolución Anual (12 Meses)',
@@ -174,6 +177,8 @@ function renderAppView() {
             window.GerenteModule.init();
         } else if (target === 'asistente' && window.AsistenteModule?.init) {
             window.AsistenteModule.init();
+        } else if (target === 'pagados' && window.AsistenteModule?.cargarPagados) {
+            window.AsistenteModule.cargarPagados();
         } else if (target === 'proveedores' && window.ProveedoresModule?.cargar) {
             window.ProveedoresModule.cargar();
         } else if (target === 'anual' && window.Deudas?.cargarAnual) {
@@ -208,7 +213,7 @@ function renderAppView() {
     } else {
         Object.entries(navButtons).forEach(([key, btn]) => {
             if (!btn) return;
-            if (key === 'asistente' || key === 'salidas' || key === 'proveedores') {
+            if (key === 'asistente' || key === 'pagados' || key === 'salidas' || key === 'proveedores') {
                 btn.classList.remove('hidden');
                 btn.onclick = () => switchModule(key);
             } else {

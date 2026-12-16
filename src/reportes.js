@@ -32,31 +32,97 @@ function anual(filas, actual = ahoraPeru().slice(0,7)) {
 }
 
 function generarPDF(titulo, bloques) {
-    return new Promise((resolve,reject) => {
-        const doc = new PDF({size:'A4',margin:45,info:{Title:titulo}});
+    return new Promise((resolve, reject) => {
+        const doc = new PDF({ size: 'A4', margin: 40, info: { Title: titulo, Author: 'CashFlow Guard' } });
         const partes = [];
-        doc.on('data', b=>partes.push(b));
-        doc.on('error',reject);
-        doc.on('end',()=>resolve(Buffer.concat(partes)));
-        const cabecera = () => {
-            doc.font('Helvetica-Bold').fontSize(11).fillColor('#087567').text('CASHFLOW GUARD     /     CONTROL DE PAGOS');
-            doc.moveDown().fontSize(20).fillColor('#11243b').text(titulo).moveDown();
+        doc.on('data', b => partes.push(b));
+        doc.on('error', reject);
+        doc.on('end', () => resolve(Buffer.concat(partes)));
+
+        const pageW = doc.page.width;
+        const left = 40;
+        const contentW = pageW - 80;
+        let pagina = 1;
+
+        const dibujarCabecera = () => {
+            doc.save();
+            doc.rect(0, 0, pageW, 88).fill('#0f172a');
+            doc.rect(0, 88, pageW, 4).fill('#10b981');
+            doc.font('Helvetica-Bold').fontSize(9).fillColor('#6ee7b7')
+                .text('CASTILLO ROBLES  ·  CASHFLOW GUARD  ·  CONTROL FINANCIERO', left, 22, { width: contentW });
+            doc.font('Helvetica-Bold').fontSize(17).fillColor('#ffffff')
+                .text(titulo, left, 40, { width: contentW - 120, lineBreak: false, ellipsis: true });
+            const esConstancia = /comprobante|constancia|pago/i.test(titulo);
+            const badgeTxt = esConstancia ? 'CERTIFICADO' : 'REPORTE OFICIAL';
+            doc.roundedRect(pageW - 148, 36, 108, 22, 4).fill('#065f46');
+            doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#ecfdf5')
+                .text(badgeTxt, pageW - 148, 43, { width: 108, align: 'center' });
+            doc.restore();
+            doc.y = 110;
         };
-        doc.on('pageAdded',cabecera);
-        cabecera();
+
+        const dibujarPie = () => {
+            doc.save();
+            const pieY = doc.page.height - 54;
+            doc.moveTo(left, pieY - 6).lineTo(left + contentW, pieY - 6).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+            doc.font('Helvetica').fontSize(8).fillColor('#64748b')
+                .text(`Documento emitido por CashFlow Guard · ${ahoraPeru().slice(0, 16).replace('T', ' ')} (Lima)`, left, pieY, { width: contentW - 70, lineBreak: false });
+            doc.text(`Pág. ${pagina}`, left + contentW - 60, pieY, { width: 60, align: 'right', lineBreak: false });
+            doc.restore();
+        };
+
+        doc.on('pageAdded', () => {
+            pagina++;
+            dibujarCabecera();
+        });
+
+        dibujarCabecera();
+
         for (const bloque of bloques) {
-            if (doc.y > 675) doc.addPage();
-            doc.font('Helvetica-Bold').fontSize(13).fillColor('#087567').text(bloque.titulo).moveDown(0.5);
-            doc.font('Helvetica').fontSize(10).fillColor('#11243b');
-            for (const linea of bloque.lineas) {
-                if (doc.y + doc.heightOfString(linea) > 785) {
-                    doc.addPage();
-                    doc.font('Helvetica').fontSize(10);
-                }
-                doc.text(linea,{lineGap:2}).moveDown(0.8);
+            if (doc.y > 700) {
+                dibujarPie();
+                doc.addPage();
             }
-            doc.moveDown();
+            const headerY = doc.y;
+            doc.save();
+            doc.roundedRect(left, headerY, contentW, 24, 4).fill('#f1f5f9');
+            doc.rect(left, headerY, 4, 24).fill('#059669');
+            doc.font('Helvetica-Bold').fontSize(11).fillColor('#0f172a')
+                .text(bloque.titulo, left + 12, headerY + 6, { width: contentW - 20 });
+            doc.restore();
+            doc.y = headerY + 32;
+
+            for (const linea of bloque.lineas) {
+                const texto = String(linea || '');
+                const idx = texto.indexOf(':');
+                const esPar = idx > 0 && idx < 32 && !texto.includes('\n') && !texto.startsWith('    ');
+                const alto = doc.font('Helvetica').fontSize(9.5).heightOfString(texto, { width: contentW - 16, lineGap: 2 });
+                if (doc.y + alto + 10 > 775) {
+                    dibujarPie();
+                    doc.addPage();
+                }
+                const rowY = doc.y;
+                if (esPar) {
+                    const clave = texto.slice(0, idx + 1);
+                    const valor = texto.slice(idx + 1).trim();
+                    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#334155')
+                        .text(clave, left + 8, rowY, { width: 145 });
+                    doc.font('Helvetica').fontSize(9.5).fillColor('#0f172a')
+                        .text(valor, left + 158, rowY, { width: contentW - 166, lineGap: 2 });
+                    const finY = Math.max(doc.y, rowY + 14);
+                    doc.moveTo(left + 8, finY + 3).lineTo(left + contentW - 8, finY + 3)
+                        .lineWidth(0.4).strokeColor('#e2e8f0').stroke();
+                    doc.y = finY + 8;
+                } else {
+                    doc.font('Helvetica').fontSize(9.5).fillColor('#1e293b')
+                        .text(texto, left + 8, rowY, { width: contentW - 16, lineGap: 2 });
+                    doc.moveDown(0.5);
+                }
+            }
+            doc.moveDown(0.6);
         }
+
+        dibujarPie();
         doc.end();
     });
 }
