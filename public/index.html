@@ -120,6 +120,9 @@
                         <i data-lucide="settings" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
                         <span>Configuración</span>
                     </button>
+                    <button id="nav-btn-salidas" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white text-left">
+                        <i data-lucide="arrow-up-right" class="nav-icon w-5 h-5"></i> Salidas bancarias
+                    </button>
                     <button id="nav-btn-auditoria" type="button" class="hidden w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13.5px] font-semibold text-slate-400 hover:bg-slate-800 hover:text-white transition-subtle text-left">
                         <i data-lucide="history" class="nav-icon w-4.5 h-4.5 text-slate-400"></i>
                         <span>Auditoría</span>
@@ -726,7 +729,61 @@
                 <!-- ========================================== -->
                 <!-- MÓDULO 4: CONFIGURACIÓN                    -->
                 <!-- ========================================== -->
+                <section id="module-salidas" class="hidden flex-1 overflow-auto space-y-4 text-sm text-slate-800 pb-6">
+                    <div class="flex flex-wrap gap-3 items-center justify-between">
+                        <div><h2 class="font-bold text-lg">Salidas detectadas</h2>
+                            <p class="text-slate-600 text-xs">Registra pagos ya realizados. Este módulo no mueve dinero.</p></div>
+                        <strong id="sal-resumen" class="text-sm text-teal-800"></strong>
+                        <div class="flex gap-2">
+                            <select aria-label="Estado de salida" class="border rounded-md p-2" id="sal-filtro">
+                                <option value="">Todos los estados</option><option value="pendiente_vinculacion">Pendientes</option>
+                                <option value="conciliada">Conciliadas</option><option value="descartada">Descartadas</option>
+                            </select>
+                            <button id="sal-recargar" class="border bg-white rounded-md px-3">Actualizar</button>
+                        </div>
+                    </div>
+                    <p id="sal-aviso" role="status" class="text-blue-800 font-semibold"></p>
+                    <div id="sal-gerencia" class="hidden grid lg:grid-cols-2 gap-4">
+                        <div class="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4">
+                            <div><strong>Salidas de Mercado Pago</strong>
+                            <p class="text-xs text-slate-600">Últimas 24 horas de la cuenta pagadora conectada. No consulta tu banco ni realiza cargos.</p></div>
+                            <div class="flex gap-3 items-center"><label class="text-xs"><input id="sal-auto" type="checkbox"> Cada minuto en esta pantalla</label>
+                            <button id="sal-sync" class="bg-teal-700 text-white rounded-md px-3 py-2">Sincronizar Mercado Pago</button></div>
+                        </div>
+                        <details class="rounded-xl border bg-white p-4">
+                            <summary class="font-semibold cursor-pointer">Integración webhook</summary>
+                            <label class="block mt-3 text-xs">URL del webhook<input id="sal-url" class="border rounded p-2 w-full my-1" readonly></label>
+                            <div class="flex gap-2 flex-wrap items-center text-xs">
+                                <input aria-label="Secreto" id="sal-secreto" class="border rounded p-2 flex-1 min-w-0" type="password" readonly autocomplete="off">
+                                <button id="sal-mostrar">Mostrar</button><button id="sal-copiar">Copiar</button>
+                                <button id="sal-rotar" class="text-red-700">Rotar</button>
+                            </div>
+                            <ol class="text-xs mt-3 space-y-1 text-slate-600">
+                                <li>1. En MacroDroid o Gmail Apps Script filtra solo egresos confirmados de tu banco.</li>
+                                <li>2. Usa POST con JSON y el encabezado X-Webhook-Secret con tu secreto.</li>
+                                <li>3. Envía origen, app, titulo, texto y fecha_hora del aviso. Excluye claves y códigos de seguridad.</li>
+                            </ol>
+                        </details>
+                        <form id="sal-prueba" class="rounded-xl border bg-white p-4 space-y-2">
+                            <label for="sal-texto" class="font-semibold">Prueba rápida con texto de alerta</label>
+                            <textarea required maxlength="12000" rows="2" id="sal-texto" class="w-full border rounded p-2 text-sm" placeholder="BCP: Pagaste S/ 120.50 en Librería Central. Operación 123456"></textarea>
+                            <p class="text-xs text-amber-800">La simulación guarda un registro y puede marcar una deuda como pagada. Usa solo datos de prueba.</p>
+                            <button class="rounded-md bg-blue-700 text-white px-3 py-2">Procesar alerta de salida</button>
+                        </form>
+                    </div>
+                    <div class="bg-white border rounded-xl overflow-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-600"><tr class="[&>th]:p-3"><th>Fecha y hora · Lima</th><th>Banco / Origen</th><th>Comercio / Destino</th><th>Tarjeta</th><th>Monto</th><th>Operación</th><th>Estado</th><th>Acciones</th></tr></thead>
+                            <tbody id="sal-filas"></tbody>
+                        </table>
+                    </div>
+                    <dialog id="sal-json" class="m-auto p-5 rounded-xl max-w-xl w-full backdrop:bg-slate-900/60">
+                        <form method="dialog" class="flex justify-between mb-3"><strong>Confirmación JSON</strong><button>Cerrar</button></form>
+                        <pre class="bg-slate-900 text-white p-4 rounded-lg text-xs whitespace-pre-wrap break-all"></pre>
+                    </dialog>
+                </section>
                 <section id="module-config" class="hidden flex-1 overflow-y-auto space-y-4">
+                    <button id="config-salidas" class="text-blue-700 text-sm font-semibold">Salidas Bancarias (Conciliación) →</button>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 max-w-6xl mx-auto items-stretch">
 
                         <!-- 1. Tarjeta Corporativa Pre-configurada (PCI-DSS) -->
@@ -1774,7 +1831,7 @@
                 <!-- Confirmación estructurada de Pasarela (JSON) -->
                 <details id="detalle-container-pasarela" class="hidden p-2.5 bg-slate-900 text-slate-100 rounded border border-slate-700">
                     <summary class="cursor-pointer text-[11px] font-semibold text-emerald-300">
-                        Confirmación Pasarela Mercado Pago (JSON)
+                        Confirmación de pago (JSON)
                     </summary>
                     <pre id="detalle-pasarela-json" class="mt-2 text-[11px] font-mono text-slate-200 overflow-x-auto whitespace-pre-wrap"></pre>
                 </details>
@@ -2112,6 +2169,7 @@
     <script src="/js/desglose.js"></script>
     <script src="/js/api.js"></script>
     <script src="/js/proveedores.js"></script>
+    <script src="/js/conciliacion.js"></script>
     <script src="/js/auth.js"></script>
     <script src="/js/asistente.js"></script>
     <script src="/js/importador.js"></script>

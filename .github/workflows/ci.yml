@@ -27,3 +27,6 @@ jobs:
 
       - name: Run Mercado Pago Orders API tests
         run: node tests/mercadopago.test.js
+
+      - name: Run outgoing payment reconciliation tests
+        run: node --test tests/conciliacion.test.js

@@ -21,7 +21,7 @@ app.use(session({
     resave:false, saveUninitialized:false,
     cookie:{httpOnly:true, sameSite:'lax', maxAge:8*3600000, secure:'auto'}
 }));
-app.use(morgan('dev'));
+app.use(morgan('dev',{skip:req=>Object.hasOwn(req.query,'secret')}));
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
@@ -46,6 +46,9 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 
 // Montar Rutas de API
 const mpRoutes = require('./routes/mercadopago');
+const conciliacion = require('./routes/conciliacion');
+app.post('/api/conciliacion/webhook',conciliacion.webhook);
+app.use('/api/conciliacion',autenticado,conciliacion);
 app.post('/api/mp/webhook', mpRoutes.webhookHandler);
 app.use('/api/auth', authRoutes);
 app.use('/api/deudas', autenticado, require('./routes/deudas'));

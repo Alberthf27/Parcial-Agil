@@ -981,6 +981,7 @@ window.AsistenteModule = {
                             <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
                             <span>Auditar</span>
                         </button>
+                        ${item.confirmacion_pasarela ? `<a href="/api/obligaciones/${Number(item.id)}/comprobante" download="comprobante-${Number(item.id)}.pdf" onclick="event.stopPropagation()" class="text-blue-700">PDF</a>` : ''}
                     </div>
                 `;
             } else if (item.estado === 'anulado') {

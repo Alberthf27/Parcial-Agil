@@ -343,7 +343,43 @@ async function obtenerPagoPorId({ accessToken, paymentId }, fetchImpl) {
     return normalizarPagoAprobado(data);
 }
 
+// Solo lectura. El filtro del API no sustituye comprobar quién pagó cada movimiento.
+async function salidasAcreditadas(creds, fetchImpl) {
+    const cuenta=creds?.comercio?.id;
+    exigir(cuenta && !esSandbox(creds),'Se necesita una cuenta de producción verificada.',409);
+    const pagos=[];
+    for(let offset=0; offset<1000; offset+=50) {
+        const params=new URLSearchParams({'payer.id':cuenta,range:'date_created',begin_date:'NOW-1DAYS',
+            end_date:'NOW',limit:'50',offset:String(offset),sort:'date_created',criteria:'desc'});
+        const {respuesta,data}=await mpJsonRequest('https://api.mercadopago.com/v1/payments/search?'+params,
+            {accessToken:creds.accessToken,method:'GET'},fetchImpl);
+        exigir(respuesta.ok && Array.isArray(data?.results),'No se pudo consultar la cuenta pagadora.',502);
+        for(const p of data.results) {
+            const destino=p.collector?.id??p.collector_id;
+            const fecha=Date.parse(p.date_approved);
+            if(String(p.payer_id??p.payer?.id)!==String(cuenta) || !destino || String(destino)===String(cuenta)
+                || p.live_mode!==true || p.status!=='approved' || p.status_detail!=='accredited'
+                || p.currency_id!=='PEN' || !(Number(p.transaction_amount)>0) || !p.id
+                || Number(p.transaction_amount_refunded)>0 || !Number.isFinite(fecha)
+                || fecha<Date.now()-86400000 || fecha>Date.now()+60000) continue;
+            pagos.push({
+                origen:'mercadopago_api',banco_origen:'Mercado Pago',moneda:'PEN',
+                monto:Number(p.transaction_amount),nro_operacion:String(p.id),fecha_hora:p.date_approved,
+                tarjeta_ult4:p.card?.last_four_digits||null,
+                comercio_destino:[p.collector?.first_name,p.collector?.last_name].filter(Boolean).join(' ').trim()
+                    || 'Comercio MP '+destino,
+                confirmacion:{payment_id:String(p.id),payer_id:String(cuenta),collector_id:String(destino),
+                    status:p.status,status_detail:p.status_detail,date_approved:p.date_approved,
+                    descripcion:String(p.description||'').slice(0,180)}
+            });
+        }
+        if(data.results.length<50 || offset+50>=data.paging?.total) return pagos;
+    }
+    exigir(false,'Demasiados movimientos para una sincronización de 24 horas.',409);
+}
+
 module.exports = {
+    salidasAcreditadas,
     credenciales,
     validarCredenciales,
     credencialesEfectivas,

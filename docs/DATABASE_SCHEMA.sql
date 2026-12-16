@@ -140,5 +140,27 @@ CREATE TABLE IF NOT EXISTS auditoria (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_fecha ON auditoria(created_at DESC);
+CREATE TABLE IF NOT EXISTS salidas_bancarias (
+    id SERIAL PRIMARY KEY,
+    hash_evento CHAR(64) UNIQUE NOT NULL,
+    origen VARCHAR(40) NOT NULL,
+    banco_origen VARCHAR(60) DEFAULT NULL,
+    monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
+    moneda VARCHAR(10) NOT NULL DEFAULT 'PEN',
+    comercio_destino VARCHAR(180) DEFAULT NULL,
+    tarjeta_ult4 VARCHAR(4) DEFAULT NULL,
+    nro_operacion VARCHAR(80) DEFAULT NULL,
+    fecha_hora_evento VARCHAR(30) DEFAULT NULL,
+    texto_crudo TEXT DEFAULT NULL,
+    payload_json JSONB NOT NULL,
+    estado VARCHAR(30) NOT NULL DEFAULT 'pendiente_vinculacion'
+        CHECK (estado IN ('conciliada','pendiente_vinculacion','descartada')),
+    obligacion_id INTEGER REFERENCES obligaciones(id) ON DELETE SET NULL,
+    motivo_estado TEXT DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_salidas_estado_fecha ON salidas_bancarias(estado,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_salidas_obligacion ON salidas_bancarias(obligacion_id)
+    WHERE estado='conciliada';
 END;
 $schema$;

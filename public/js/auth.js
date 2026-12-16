@@ -110,6 +110,7 @@ function renderAppView() {
     userDisplayRole.textContent = user.rol === 'gerente' ? 'Gerente' : 'Asistente';
 
     const navButtons = {
+        salidas: document.getElementById('nav-btn-salidas'),
         asistente: document.getElementById('nav-btn-asistente'),
         gerente: document.getElementById('nav-btn-gerente'),
         proveedores: document.getElementById('nav-btn-proveedores'),
@@ -120,6 +121,7 @@ function renderAppView() {
     };
 
     const sections = {
+        salidas: document.getElementById('module-salidas'),
         asistente: moduleAsistente,
         gerente: moduleGerente,
         proveedores: document.getElementById('module-proveedores'),
@@ -130,6 +132,7 @@ function renderAppView() {
     };
 
     const titles = {
+        salidas: 'Salidas Bancarias (Conciliación)',
         asistente: 'Control de Obligaciones y Pagos',
         gerente: 'Panel de deudas y reportes',
         proveedores: 'Catálogo de Proveedores',
@@ -165,7 +168,9 @@ function renderAppView() {
         const breadcrumb = document.getElementById('view-title-breadcrumb');
         if (breadcrumb) breadcrumb.textContent = titles[target] || 'Castillo Robles';
 
-        if (target === 'gerente' && window.GerenteModule?.init) {
+        if (target === 'salidas') {
+            window.Conciliacion.cargar();
+        } else if (target === 'gerente' && window.GerenteModule?.init) {
             window.GerenteModule.init();
         } else if (target === 'asistente' && window.AsistenteModule?.init) {
             window.AsistenteModule.init();
@@ -202,9 +207,9 @@ function renderAppView() {
     } else {
         Object.entries(navButtons).forEach(([key, btn]) => {
             if (!btn) return;
-            if (key === 'asistente') {
+            if (key === 'asistente' || key === 'salidas') {
                 btn.classList.remove('hidden');
-                btn.onclick = () => switchModule('asistente');
+                btn.onclick = () => switchModule(key);
             } else {
                 btn.classList.add('hidden');
                 btn.onclick = null;

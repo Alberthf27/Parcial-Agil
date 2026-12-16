@@ -2,16 +2,16 @@
 
 **URL Producción:** https://sistema-pagos-xe26.onrender.com  
 **Cuentas base:**
-- **Gerente (Administrador):** `gerente` / `[contrase?a privada]` (acceso total: Obligaciones, Dashboard, Proveedores, Evolución anual, Configuración, Auditoría, Usuarios)
-- **Asistente (Operativo):** `asistente` / `[contrase?a privada]` (Obligaciones y pagos; **no** ve claves, tarjeta completa, usuarios ni configuración)
+- **Gerente** administra la integración, revisa salidas, configura y consulta auditoría.
+- **Asistente** consulta obligaciones y salidas, y puede vincularlas. No accede al secreto.
 
 ---
 
 ## Checklist rápido 5 minutos ANTES de proyectar
 
-1. **Correo SMTP (para el PDF mensual por correo):** entrar como `gerente` → **Configuración** → **Correo para Reportes PDF** → guardar Gmail + Contraseña de aplicación (16 caracteres).
+1. En **Configuración → Correo para Reportes PDF**, comprueba el destinatario de Resend. Con el remitente de prueba usa el correo de registro.
 2. **Tarjeta Corporativa (EN PRIVADO, antes de conectar el proyector):** **Configuración** → **Tarjeta Corporativa** → **Registrar tarjeta** (guardar la tarjeta tokenizada en Mercado Pago). Al terminar, los datos del titular, vencimiento y correo quedan **enmascarados automáticamente**.
-   - *Nota antifraude de Mercado Pago:* para pruebas reales de S/ 1.00 usar una tarjeta de una persona distinta al dueño de la cuenta de Mercado Pago (compañero o profesor).
+   - Para la exposición evita cargos reales. Mercado Pago abona al comercio configurado, no al CCI del catálogo.
 3. **Avisos Push del dispositivo:** en Chrome/Edge (ventana normal, NO incógnito), hacer clic en **Activar avisos del dispositivo** (barra lateral izquierda) y aceptar el permiso del navegador.
 
 ---
@@ -73,6 +73,26 @@ En cualquier deuda pendiente → clic en **`Pagar`**:
 - Bloquea **imágenes duplicadas** por huella **SHA-256** (aunque se renombre el archivo) y **N° de operación repetido**.
 
 ---
+
+### 3C. Conciliación automática de salidas bancarias
+
+**Vía directa con Mercado Pago.** En **Salidas bancarias → Sincronizar Mercado Pago**, el gerente puede consultar los pagos de las últimas 24 horas de la cuenta conectada como pagadora. La casilla de sincronización consulta cada minuto mientras el módulo está visible. Se excluyen cobros recibidos, operaciones fallidas, no acreditadas, de prueba o reembolsadas. Si falta el nombre del receptor se muestra su ID de comercio y se requiere revisar el destino antes de vincular. No consulta el estado de cuenta de una tarjeta externa. Esta operación solo lee pagos existentes.
+
+**Vía alternativa para avisos del banco**
+
+1. Registra una obligación de demostración por S/ 27.43 con beneficiario Librería Central en un entorno de prueba. El movimiento bancario se realiza fuera del sistema.
+2. En **Salidas bancarias** abre **Integración webhook** en privado. El gerente copia la URL y el secreto. En MacroDroid usa el disparador de notificación de la app bancaria original, limita el filtro a operaciones salientes completadas y configura una solicitud HTTP POST, tipo application/json y encabezado X-Webhook-Secret. En Gmail Apps Script filtra por remitente verificado y usa el mismo formato con UrlFetchApp. Nunca incluyas claves, CVV, OTP ni números de cuenta completos.
+3. Envía JSON con los campos de la alerta. Usa la hora original con zona horaria para que los reintentos de una misma entrega conserven la referencia.
+
+```json
+{"origen":"macrodroid_push","app":"BCP","titulo":"Compra realizada","texto":"Pagaste S/ 27.43 en Librería Central con tu tarjeta ****1234. Operación 70012345","fecha_hora":"2026-12-15T10:00:00-05:00"}
+```
+
+4. Sin teléfono, pega solo el texto en **Prueba rápida → Procesar alerta de salida**. La simulación escribe en la base y puede liquidar la deuda. Se identifica como simulación en la bandeja, el JSON y el PDF.
+5. Pulsa **Actualizar**. Si hay una sola coincidencia por monto y nombre, o un monto único sin destinatario, abre **Ver JSON** y **PDF**. Si varias coinciden, revisa el movimiento y usa **Vincular y Certificar**. Si el destinatario contradice la deuda, no la vincules. El gerente puede descartar con motivo.
+6. Comprueba **Auditoría** y **Evolución anual**. El certificado documenta la conciliación de una alerta reenviada. No constituye una firma del banco ni prueba independiente del abono. No vuelvas a pagar la misma obligación con tarjeta.
+
+El webhook admite también Authorization Bearer. Evita el secreto en la URL porque puede aparecer en registros de terceros. La variable CONCILIACION_WEBHOOK_SECRET inicializa la primera clave si existe. Al rotar, actualiza los emisores. Si falta hora de origen, se registra la hora de recepción en Lima y se deduplica sin el reloj de recepción para que el reenvío sea estable.
 
 ## Flujo 4 — Notificaciones Push en el Dispositivo
 

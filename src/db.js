@@ -198,6 +198,7 @@ function writeLocalDb(data) {
 function initLocalDb() {
     const db = readLocalDb();
     let changed = false;
+    if (!db.salidas_bancarias) { db.salidas_bancarias = []; changed = true; }
 
     if (!db.usuarios || db.usuarios.length === 0) {
         db.usuarios = [
@@ -446,7 +447,7 @@ async function crear(filas, usuario) {
 }
 
 // La condición se comprueba al escribir, incluso si otra sesión ya leyó el mismo registro.
-async function actualizar(id, cambios, archivo, revision) {
+async function actualizar(id, cambios, archivo, revision, salida) {
     if (usePostgres) {
         // Solo se reciben claves construidas por el controlador.
         const campos = Object.keys(cambios).map((clave,i) => clave+' = $'+(i+2));
@@ -459,16 +460,32 @@ async function actualizar(id, cambios, archivo, revision) {
         if (archivo) {
             const h = params.push(archivo.huella);
             const b = params.push(archivo.base64);
-            sql = `WITH pago AS (${sql}), adjunto AS (
+            // Bloqueo, pago, PDF y vínculo forman una única sentencia también en Neon HTTP.
+            let inicio = '', fin = '';
+            if (salida) {
+                const sid = params.push(salida.id);
+                const motivo = params.push(salida.motivo);
+                inicio = `alerta AS (SELECT id FROM salidas_bancarias WHERE id=$${sid}
+                    AND estado='pendiente_vinculacion' FOR UPDATE),`;
+                sql = sql.replace(' RETURNING *',' AND EXISTS (SELECT FROM alerta) RETURNING *');
+                fin = `, vinculo AS (UPDATE salidas_bancarias SET estado='conciliada',
+                    motivo_estado=$${motivo}, obligacion_id=pago.id FROM pago WHERE salidas_bancarias.id=$${sid})`;
+            }
+            sql = `WITH ${inicio} pago AS (${sql}), adjunto AS (
                 INSERT INTO comprobantes (obligacion_id,huella,contenido)
                 SELECT id,$${h},decode($${b},'base64') FROM pago
-            ) SELECT * FROM pago`;
+            )${fin} SELECT * FROM pago`;
         }
         return (await query(sql,params)).rows[0];
     }
     const db = readLocalDb();
     const item = db.obligaciones.find(o => o.id === id && o.estado === 'pendiente');
     if (!item || (revision !== undefined && revision !== (item.revision ?? 0))) return;
+    if (salida) {
+        const alerta = db.salidas_bancarias.find(s=>s.id===salida.id && s.estado==='pendiente_vinculacion');
+        if (!alerta) return;
+        Object.assign(alerta,{estado:'conciliada',obligacion_id:id,motivo_estado:salida.motivo});
+    }
     if (archivo) {
         if (db.obligaciones.some(o => o.estado === 'pagado' &&
             String(o.nro_operacion).replace(/^0+/, '') === String(cambios.nro_operacion).replace(/^0+/, ''))) conflicto('pago_operacion_unica');
@@ -518,7 +535,67 @@ async function preferencias(prefijo) {
     return Object.fromEntries(Object.entries(preferenciasLocales()).filter(([k]) => k.startsWith(prefijo)));
 }
 
+const camposSalida = ['hash_evento','origen','banco_origen','monto','moneda','comercio_destino',
+    'tarjeta_ult4','nro_operacion','fecha_hora_evento','texto_crudo','payload_json','motivo_estado'];
+
+async function crearSalidaBancaria(datos) {
+    const fila = Object.fromEntries(camposSalida.map(k=>[k,datos[k] ?? null]));
+    fila.moneda ??= 'PEN';
+    if (usePostgres) {
+        const params = Object.values(fila);
+        const insercion = await query(`INSERT INTO salidas_bancarias (${camposSalida.join(',')})
+            VALUES (${params.map((_,i)=>'$'+(i+1)).join(',')}) ON CONFLICT (hash_evento) DO NOTHING RETURNING *`,params);
+        if (insercion.rows.length) return {duplicada:false,salida:insercion.rows[0]};
+        const previa = await query('SELECT * FROM salidas_bancarias WHERE hash_evento=$1',[fila.hash_evento]);
+        return {duplicada:true,salida:previa.rows[0]};
+    }
+    const db = readLocalDb();
+    const lista = db.salidas_bancarias;
+    const previa = lista.find(s=>s.hash_evento===fila.hash_evento);
+    if (previa) return {duplicada:true,salida:previa};
+    const salida = {...fila,id:(lista.at(-1)?.id || 0)+1,estado:'pendiente_vinculacion',
+        obligacion_id:null,created_at:new Date().toISOString()};
+    lista.push(salida);
+    writeLocalDb(db);
+    return {duplicada:false,salida};
+}
+
+async function listarSalidasBancarias({estado,limite}={}) {
+    const n = Math.min(500,Math.max(1,Math.trunc(Number(limite)) || 100));
+    if (usePostgres) return (await query(`SELECT * FROM salidas_bancarias WHERE ($1::text IS NULL OR estado=$1)
+        ORDER BY created_at DESC,id DESC LIMIT $2`,[estado||null,n])).rows;
+    return readLocalDb().salidas_bancarias.filter(s=>!estado||s.estado===estado).reverse().slice(0,n);
+}
+
+async function obtenerSalidaBancaria(id) {
+    if (usePostgres) return (await query('SELECT * FROM salidas_bancarias WHERE id=$1',[id])).rows[0];
+    return readLocalDb().salidas_bancarias.find(s=>s.id===Number(id));
+}
+
+async function actualizarSalidaBancaria(id,cambios) {
+    const campos = ['estado','motivo_estado','obligacion_id'].filter(k=>Object.hasOwn(cambios,k));
+    if (!campos.length) return obtenerSalidaBancaria(id);
+    if (usePostgres) return (await query(`UPDATE salidas_bancarias SET ${campos.map((k,i)=>k+'=$'+(i+2)).join(',')}
+        WHERE id=$1 AND estado='pendiente_vinculacion' RETURNING *`,[id,...campos.map(k=>cambios[k])])).rows[0];
+    const db = readLocalDb();
+    const s = db.salidas_bancarias.find(x=>x.id===Number(id)&&x.estado==='pendiente_vinculacion');
+    if (!s) return;
+    for (const k of campos) s[k]=cambios[k];
+    writeLocalDb(db);
+    return s;
+}
+
+async function estadisticasSalidas() {
+    if (usePostgres) return (await query(`SELECT count(*)::int total,
+        count(*) FILTER (WHERE estado='conciliada')::int conciliadas,
+        count(*) FILTER (WHERE estado='pendiente_vinculacion')::int pendientes FROM salidas_bancarias`)).rows[0];
+    const filas=readLocalDb().salidas_bancarias;
+    return {total:filas.length,conciliadas:filas.filter(s=>s.estado==='conciliada').length,
+        pendientes:filas.filter(s=>s.estado==='pendiente_vinculacion').length};
+}
+
 module.exports = {
+    crearSalidaBancaria,listarSalidasBancarias,obtenerSalidaBancaria,actualizarSalidaBancaria,estadisticasSalidas,
     guardar, preferencias, cerrar: () => pool?.end?.(), initDatabase, query,
     nombresProveedor, crear, actualizar, comprobante,
     listarProveedores, obtenerProveedor, obtenerProveedorPorRuc, crearProveedor, actualizarProveedor, cambiarEstadoProveedor,
