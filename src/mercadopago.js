@@ -246,10 +246,10 @@ async function pagarOrden({
     const email = (payerEmail && payerEmail.includes('@')) ? payerEmail.trim() : 'pagos@castillorobles.pe';
     const tipoTarjeta = TIPOS_TARJETA_VALIDOS.includes(paymentTypeId) ? paymentTypeId : 'credit_card';
 
-    // Orders no admite combinar customer_id con email de un pagador nuevo; identification sí se envía si existe.
+    // Orders no admite combinar customer_id con email/identification de un pagador nuevo (causa processing_error en Producción).
     const idCliente = String(customerId || '').trim();
     const payer = idCliente ? { customer_id: idCliente } : { email };
-    if (payerDocNumber && String(payerDocNumber).trim()) {
+    if (!idCliente && payerDocNumber && String(payerDocNumber).trim()) {
         payer.identification = {
             type: payerDocType || 'DNI',
             number: String(payerDocNumber).trim()

@@ -654,8 +654,7 @@ test('Pago instantáneo 1-clic: activación cifrada por gerente, pago sin CVV po
         assert.equal(lastCardTokenReq.headers['X-meli-session-id'], 'dev-123');
         assert.equal(lastOrderReq.headers['X-meli-session-id'], 'dev-123');
         assert.deepEqual(lastOrderReq.body.payer, {
-            customer_id: 'CUST_1C_1',
-            identification: { type: 'DNI', number: '44556677' }
+            customer_id: 'CUST_1C_1'
         });
 
         const pdf1c = await fetch(baseUrl + '/api/obligaciones/1/comprobante', {
