@@ -12,7 +12,13 @@ const MENSAJES_ERROR = {
     cc_rejected_card_disabled: 'La tarjeta se encuentra inactiva o bloqueada para compras online.',
     cc_rejected_max_attempts: 'Se alcanzó el límite de intentos permitidos.',
     cc_rejected_high_risk: 'Operación rechazada por validación de seguridad de Mercado Pago.',
-    cc_rejected_other_reason: 'El pago fue rechazado por el emisor.'
+    cc_rejected_other_reason: 'El pago fue rechazado por el emisor.',
+    rejected_high_risk: 'Operación rechazada por controles de seguridad de Mercado Pago.',
+    rejected_by_issuer: 'El pago fue rechazado por el banco emisor.',
+    rejected_insufficient_data: 'Faltan datos del pagador o de la tarjeta para autorizar el pago.',
+    rejected_by_regulations: 'Operación rechazada por regulaciones del medio de pago.',
+    rejected_other_reason: 'El pago fue rechazado por el emisor.',
+    bad_filled_security_code: 'Código de seguridad (CVV) incorrecto.'
 };
 
 const TIPOS_TARJETA_VALIDOS = ['credit_card', 'debit_card', 'prepaid_card'];
@@ -306,7 +312,10 @@ async function pagarOrden({
         if (respuesta.status >= 500 || [408,409,429].includes(respuesta.status)) exigir(false, 'No se pudo confirmar el resultado con Mercado Pago.', 502);
         if (codigo) exigir(false, MENSAJES_ERROR[codigo], 402);
         if (error?.code === 'failed' || fallido?.status === 'failed') {
-            exigir(false, 'Mercado Pago rechazó la operación. Consulta el detalle en la actividad del comercio antes de reintentar.', 402);
+            const detalle = [fallido?.status_detail, String(error?.details?.[0] ?? '').split(':').pop().trim()]
+                .find(d => d && /^[a-z0-9_ -]{3,60}$/i.test(d) && !/^pay_/i.test(d));
+            const sufijo = detalle ? ` (${detalle})` : '';
+            exigir(false, `Mercado Pago rechazó la operación${sufijo}. Consulta el detalle en la actividad del comercio antes de reintentar.`, 402);
         }
         const detalle = error?.message || data?.message || `Error ${respuesta.status}`;
         exigir(false, `Mercado Pago rechazó la solicitud: ${detalle}`, 400);
