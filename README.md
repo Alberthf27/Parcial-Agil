@@ -22,18 +22,7 @@ El sistema resuelve el principal dolor financiero de las organizaciones operativ
 
 ---
 
-## 2. Credenciales de Acceso
-
-| Perfil | Usuario | Contraseña | Rol y Permisos |
-| :--- | :--- | :--- | :--- |
-| **Gerente** | `gerente` | `gerente123` | Supervisión ejecutiva, gráfico anual y reporte mensual, KPIs y exportación |
-| **Asistente** | `asistente` | `asistente123` | Registro de pasivos, certificación de vouchers y anulación por error |
-
-*(La pantalla de inicio de sesión incluye botones de 1 clic para autocompletar credenciales en pruebas).*
-
----
-
-## 3. Arquitectura del Sistema
+## 2. Arquitectura del Sistema
 
 ```text
 Paarcial_Agile/
@@ -72,7 +61,7 @@ Paarcial_Agile/
 
 ---
 
-## 4. Mitigaciones de Integridad y Errores Implementadas
+## 3. Mitigaciones de Integridad y Errores Implementadas
 
 1. **Prevención de Error Humano:**
    - **Incoherencia de Fechas:** Bloqueo estricto si la fecha de vencimiento es anterior a la fecha de emisión.
@@ -86,7 +75,7 @@ Paarcial_Agile/
 
 ---
 
-## 5. Instalación y Ejecución
+## 4. Instalación y Ejecución
 
 ### Prerrequisitos
 - Node.js (v20 o superior)
@@ -117,7 +106,7 @@ Paarcial_Agile/
 
 ---
 
-## 6. Pruebas Automatizadas
+## 5. Pruebas Automatizadas
 
 El proyecto incluye una suite completa de pruebas End-to-End con Playwright:
 
