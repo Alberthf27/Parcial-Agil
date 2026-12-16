@@ -194,6 +194,24 @@ test('Mercado Pago Customers & Cards y Orders API: solo Tarjeta (debit/credit) y
     })), /Fondos insuficientes/);
 });
 
+test('Orders muestra el motivo de rechazo sin exponer identificadores ni repetir el cobro', async () => {
+    for (const anidado of [true, false]) {
+        let llamadas = 0;
+        await assert.rejects(mp.pagarOrden({
+            accessToken:'TEST-local', referencia:'CG-DEUDA-62-REV-0', monto:1,
+            token:'demo', paymentMethodId:'debvisa', paymentTypeId:'debit_card'
+        }, async () => {
+            llamadas++;
+            return Response.json({
+                errors:[{code:'failed',message:'The following transactions failed',
+                    details:anidado ? [] : ['pay_demo: invalid_transaction_amount']}],
+                data:anidado ? {transactions:{payments:[{status:'failed',status_detail:'invalid_transaction_amount'}]}} : undefined
+            }, {status:402});
+        }), e => /rechazó el importe/.test(e.message) && !e.message.includes('pay_demo'));
+        assert.equal(llamadas,1);
+    }
+});
+
 test('Solo una búsqueda válida y vacía permite iniciar otra orden', async () => {
     const buscar = respuesta => mp.buscarPagoAprobadoPorReferencia({
         accessToken:'TEST-local', referencia:'CG-DEUDA-42-REV-3'

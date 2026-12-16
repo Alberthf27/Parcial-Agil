@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const { exigir } = require('./validacion');
 
 const MENSAJES_ERROR = {
+    invalid_transaction_amount: 'Mercado Pago rechazó el importe de esta operación. La deuda sigue pendiente. Verifica los límites con el emisor antes de reintentar.',
     cc_rejected_insufficient_amount: 'Fondos insuficientes en la tarjeta.',
     cc_rejected_bad_filled_security_code: 'Código de seguridad (CVV) incorrecto.',
     cc_rejected_bad_filled_date: 'Fecha de vencimiento de la tarjeta incorrecta.',
@@ -242,8 +243,18 @@ async function pagarOrden({
     }, fetchImpl);
 
     if (!respuesta.ok) {
-        const detalle = data?.errors?.[0]?.message || data?.message || `Error ${respuesta.status}`;
-        exigir(false, `Mercado Pago rechazó la solicitud: ${detalle}`, respuesta.status >= 500 ? 502 : 400);
+        // Orders incluye el motivo del pago dentro de data, incluso en respuestas 4xx.
+        const error = data?.errors?.[0];
+        const fallido = (data?.data ?? data)?.transactions?.payments?.[0];
+        const codigo = [fallido?.status_detail, String(error?.details?.[0] ?? '').split(':').pop().trim(), error?.code]
+            .find(c => Object.hasOwn(MENSAJES_ERROR, c));
+        if (respuesta.status >= 500) exigir(false, 'No se pudo confirmar el resultado con Mercado Pago. Verifica el estado antes de reintentar.', 502);
+        if (codigo) exigir(false, MENSAJES_ERROR[codigo], 402);
+        if (error?.code === 'failed' || fallido?.status === 'failed') {
+            exigir(false, 'Mercado Pago rechazó la operación. Consulta el detalle en la actividad del comercio antes de reintentar.', 402);
+        }
+        const detalle = error?.message || data?.message || `Error ${respuesta.status}`;
+        exigir(false, `Mercado Pago rechazó la solicitud: ${detalle}`, 400);
     }
 
     const pago = data?.transactions?.payments?.[0] || {};

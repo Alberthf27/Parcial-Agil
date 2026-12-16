@@ -523,7 +523,7 @@ window.PagoMP = (() => {
                     d1.textContent = prov.razon_social + (prov.nombre_comercial ? ` (${prov.nombre_comercial})` : '');
                     const d2 = document.createElement('div');
                     d2.className = 'font-mono text-[11px] text-slate-600 mt-0.5';
-                    d2.textContent = `RUC: ${prov.ruc}`;
+                    d2.textContent = `${String(prov.ruc).length === 8 ? 'DNI' : 'RUC'}: ${prov.ruc}`;
                     provInfo.append(d1, d2);
                     const bancarios = [
                         prov.banco && prov.numero_cuenta ? `${prov.banco} · Cta: ${prov.numero_cuenta}` : (prov.banco || prov.numero_cuenta),
@@ -561,7 +561,7 @@ window.PagoMP = (() => {
                 await desmontarBrick();
                 el('orden-saved-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
                 el('orden-saved-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
-                el('orden-saved-meta').textContent = 'Datos protegidos · Solo requiere CVV oculto';
+                el('orden-saved-meta').textContent = 'Mercado Pago pide el CVV en cada pago. No se guarda.';
                 const cvvInput = el('saved-cvv');
                 if (cvvInput) {
                     cvvInput.value = '';
@@ -612,6 +612,7 @@ window.PagoMP = (() => {
                         Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
                         if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
                     } catch (err) {
+                        cvvInput.value = '';
                         el('orden-estado').textContent = err.message || 'No se pudo completar el pago con la tarjeta guardada.';
                     }
                 });
