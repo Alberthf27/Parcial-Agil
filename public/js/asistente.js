@@ -105,7 +105,7 @@ window.AsistenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
-        const abrirReporteMensual = (usarFiltroObligaciones = false) => {
+        const obtenerPeriodoReporte = (usarFiltroObligaciones = false) => {
             const ahoraLima = new Date(Date.now() - 5 * 3600000);
             let periodo = `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
             if (usarFiltroObligaciones) {
@@ -116,12 +116,37 @@ window.AsistenteModule = {
                 const mesPagados = document.getElementById('filtro-mes-pagados')?.value;
                 if (mesPagados && /^\d{4}-\d{2}$/.test(mesPagados)) periodo = mesPagados;
             }
+            return periodo;
+        };
+        const abrirReporteMensual = (usarFiltroObligaciones = false) => {
+            const periodo = obtenerPeriodoReporte(usarFiltroObligaciones);
             window.open(`/api/deudas/mensual?mes=${encodeURIComponent(periodo)}`, '_blank', 'noopener');
+        };
+        const enviarReporteMensual = async (btn, usarFiltroObligaciones = false) => {
+            const mes = obtenerPeriodoReporte(usarFiltroObligaciones);
+            await window.conCarga(btn, 'Enviando...', async () => {
+                try {
+                    const r = await fetch('/api/deudas/enviar', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ mes })
+                    });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok || !data.ok) throw new Error(data.mensaje || 'No se pudo enviar el reporte mensual.');
+                    window.Toast.success(`Reporte mensual ${mes} enviado a ${data.destinatario}.`);
+                } catch (err) {
+                    window.Toast.error(err.message);
+                }
+            });
         };
         const btnReporteMensual = document.getElementById('btn-reporte-mensual-asistente');
         if (btnReporteMensual) btnReporteMensual.onclick = () => abrirReporteMensual(false);
         const btnReporteOblig = document.getElementById('btn-reporte-mensual-obligaciones');
         if (btnReporteOblig) btnReporteOblig.onclick = () => abrirReporteMensual(true);
+        const btnEnviarOblig = document.getElementById('btn-enviar-reporte-obligaciones');
+        if (btnEnviarOblig) btnEnviarOblig.onclick = () => enviarReporteMensual(btnEnviarOblig, true);
+        const btnEnviarPagados = document.getElementById('btn-enviar-reporte-pagados');
+        if (btnEnviarPagados) btnEnviarPagados.onclick = () => enviarReporteMensual(btnEnviarPagados, false);
         const btnMenuToggle = document.getElementById('btn-nuevo-menu-toggle');
         const menuNuevo = document.getElementById('menu-nuevo-opciones');
         if (btnMenuToggle && menuNuevo) {

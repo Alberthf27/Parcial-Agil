@@ -119,8 +119,9 @@ router.post('/probar-correo',admin,ruta(async(req,res)=>{
     await reportes.enviarPrueba(req.body.destino);
     res.json({ok:true});
 }));
-router.post('/enviar',admin,ruta(async(req,res)=>{
-    const destinatario = await reportes.enviar(req.body.mes, req.body.destino);
+router.post('/enviar',ruta(async(req,res)=>{
+    const destino = req.session.usuario?.rol === 'gerente' ? req.body.destino : undefined;
+    const destinatario = await reportes.enviar(req.body.mes, destino);
     await auditoria.registrar(req, 'reporte.enviado', `Reporte PDF ${req.body.mes} enviado a ${destinatario}`);
     res.json({ok:true, destinatario});
 }));
