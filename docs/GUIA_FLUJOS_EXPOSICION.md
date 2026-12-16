@@ -2,8 +2,8 @@
 
 **URL Producción:** https://sistema-pagos-xe26.onrender.com  
 **Cuentas base:**
-- **Gerente (Administrador):** `gerente` / `gerente123` (acceso total: Obligaciones, Dashboard, Proveedores, Evolución anual, Configuración, Auditoría, Usuarios)
-- **Asistente (Operativo):** `asistente` / `asistente123` (Obligaciones y pagos; **no** ve claves, tarjeta completa, usuarios ni configuración)
+- **Gerente (Administrador):** `gerente` / `[contrase?a privada]` (acceso total: Obligaciones, Dashboard, Proveedores, Evolución anual, Configuración, Auditoría, Usuarios)
+- **Asistente (Operativo):** `asistente` / `[contrase?a privada]` (Obligaciones y pagos; **no** ve claves, tarjeta completa, usuarios ni configuración)
 
 ---
 

@@ -66,8 +66,8 @@ Verás en tu consola un mensaje como este:
 ```text
 =======================================================
 ✅ CashFlow Guard escuchando en: http://localhost:3001
-💼 Perfil Gerente:   usuario: gerente   | clave: gerente123
-📋 Perfil Asistente: usuario: asistente | clave: asistente123
+💼 Perfil Gerente:   usuario: gerente   | clave: [contrase?a privada]
+📋 Perfil Asistente: usuario: asistente | clave: [contrase?a privada]
 💾 Base de Datos:    Neon PostgreSQL (o Local Fallback)
 =======================================================
 ```
@@ -84,8 +84,8 @@ Abre Google Chrome, Edge o tu navegador preferido e ingresa a:
 
 | Perfil | Usuario | Contraseña | ¿Qué puedes hacer? |
 | :--- | :--- | :--- | :--- |
-| **📋 Asistente** | `asistente` | `asistente123` | Registrar nuevas obligaciones por categoría, ver el semáforo de $\le 3$ días y moras, y subir la foto/PDF del voucher al marcar como pagado. |
-| **💼 Gerente** | `gerente` | `gerente123` | Ver el **Dashboard con los 4 KPIs del mes**, filtrar por mes/año/categoría y hacer clic en **"Auditar Foto"** para inspeccionar cualquier comprobante en pantalla completa. |
+| **📋 Asistente** | `asistente` | `[contrase?a privada]` | Registrar nuevas obligaciones por categoría, ver el semáforo de $\le 3$ días y moras, y subir la foto/PDF del voucher al marcar como pagado. |
+| **💼 Gerente** | `gerente` | `[contrase?a privada]` | Ver el **Dashboard con los 4 KPIs del mes**, filtrar por mes/año/categoría y hacer clic en **"Auditar Foto"** para inspeccionar cualquier comprobante en pantalla completa. |
 
 > 💡 **Tip para la Sustentación:** En la pantalla de login encontrarás 2 botones de acceso rápido (**"📋 Asistente"** y **"💼 Gerente"**) que inician sesión automáticamente con 1 solo clic para agilizar la demo con el profesor.
 
