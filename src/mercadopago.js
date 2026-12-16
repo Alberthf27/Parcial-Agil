@@ -177,6 +177,42 @@ async function eliminarTarjetaCustomer({ accessToken, customerId, cardId }, fetc
     return { eliminada: true };
 }
 
+async function crearCardTokenDesdeServidor({ publicKey, cardId, securityCode, deviceSessionId }, fetchImpl) {
+    const pk = String(publicKey || '').trim();
+    const cid = String(cardId || '').trim();
+    const cvv = String(securityCode || '').trim();
+    exigir(pk, 'Falta la clave pública de Mercado Pago.', 503);
+    exigir(cid, 'Identificador de tarjeta guardada inválido.', 400);
+    exigir(/^\d{3,4}$/.test(cvv), 'Ingresa un código de seguridad (CVV) válido de 3 o 4 dígitos.', 400);
+
+    const fn = resolverFetch(fetchImpl);
+    const headers = {
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+    };
+    const devId = String(deviceSessionId || '').trim();
+    if (devId) headers['X-meli-session-id'] = devId;
+
+    let respuesta;
+    try {
+        respuesta = await fn(`https://api.mercadopago.com/v1/card_tokens?public_key=${encodeURIComponent(pk)}`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(15000),
+            headers,
+            body: JSON.stringify({ card_id: cid, security_code: cvv })
+        });
+    } catch {
+        exigir(false, 'No se pudo conectar con Mercado Pago para tokenizar la tarjeta. Intenta nuevamente.', 503);
+    }
+
+    const data = await respuesta.json().catch(() => ({}));
+    if (!respuesta.ok || !data?.id) {
+        const detalle = data?.cause?.[0]?.description || data?.errors?.[0]?.message || data?.message || `Error ${respuesta.status}`;
+        exigir(false, `Mercado Pago rechazó el código de seguridad (CVV): ${detalle}`, respuesta.status >= 500 ? 502 : 400);
+    }
+    return { id: String(data.id), lastFour: data.last_four_digits || null };
+}
+
 async function pagarOrden({
     accessToken,
     referencia,
@@ -190,7 +226,8 @@ async function pagarOrden({
     payerEmail,
     payerDocType,
     payerDocNumber,
-    lastFour
+    lastFour,
+    deviceSessionId
 }, fetchImpl) {
     exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
     exigir(medio === 'tarjeta', 'El pago directo a proveedores admite únicamente tarjeta (crédito o débito).');
@@ -201,10 +238,10 @@ async function pagarOrden({
     const email = (payerEmail && payerEmail.includes('@')) ? payerEmail.trim() : 'pagos@castillorobles.pe';
     const tipoTarjeta = TIPOS_TARJETA_VALIDOS.includes(paymentTypeId) ? paymentTypeId : 'credit_card';
 
-    // Orders no admite combinar customer_id con los datos de un pagador nuevo.
+    // Orders no admite combinar customer_id con email de un pagador nuevo; identification sí se envía si existe.
     const idCliente = String(customerId || '').trim();
     const payer = idCliente ? { customer_id: idCliente } : { email };
-    if (!idCliente && payerDocNumber && String(payerDocNumber).trim()) {
+    if (payerDocNumber && String(payerDocNumber).trim()) {
         payer.identification = {
             type: payerDocType || 'DNI',
             number: String(payerDocNumber).trim()
@@ -235,10 +272,13 @@ async function pagarOrden({
     // El mismo token conserva la clave si se retransmite la solicitud.
     const claveIntento = crypto.createHash('sha256')
         .update(`${referencia}:${token.trim()}`).digest('hex').slice(0, 48);
+    const headersOrden = { 'X-Idempotency-Key': claveIntento };
+    const devId = String(deviceSessionId || '').trim();
+    if (devId) headersOrden['X-meli-session-id'] = devId;
     const { respuesta, data } = await mpJsonRequest('https://api.mercadopago.com/v1/orders', {
         accessToken,
         method: 'POST',
-        headers: { 'X-Idempotency-Key': claveIntento },
+        headers: headersOrden,
         body
     }, fetchImpl);
 
@@ -390,6 +430,7 @@ module.exports = {
     obtenerOCrearCustomer,
     guardarTarjetaCustomer,
     eliminarTarjetaCustomer,
+    crearCardTokenDesdeServidor,
     pagarOrden,
     buscarPagoAprobadoPorReferencia,
     obtenerPagoPorId,

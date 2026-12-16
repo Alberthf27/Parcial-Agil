@@ -9,9 +9,47 @@ const { generarPDF } = require('../reportes');
 const CLAVE_CONFIG = 'mp:medios_admin';
 const CLAVE_CREDS = 'mp:credenciales';
 const CLAVE_TARJETA = 'mp:tarjeta_admin';
+const CLAVE_CVV = 'mp:tarjeta_cvv_demo';
 const MEDIOS_VALIDOS = ['tarjeta'];
-const CAMPOS_PCI_PROHIBIDOS = ['cardNumber', 'card_number', 'pan', 'securityCode', 'security_code', 'cvv', 'cvc'];
+const CAMPOS_PAN_PROHIBIDOS = ['cardNumber', 'card_number', 'pan'];
+const CAMPOS_PCI_PROHIBIDOS = [...CAMPOS_PAN_PROHIBIDOS, 'securityCode', 'security_code', 'cvv', 'cvc'];
 const ocupadas = new Set();
+
+function claveBoveda(accessToken) {
+    return crypto.createHash('sha256')
+        .update(String(process.env.CARD_VAULT_SECRET || process.env.SESSION_SECRET || accessToken))
+        .digest();
+}
+
+function cifrarCvv(cvv, accessToken) {
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', claveBoveda(accessToken), iv);
+    const enc = Buffer.concat([cipher.update(String(cvv), 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return { v: 1, iv: iv.toString('base64'), tag: tag.toString('base64'), data: enc.toString('base64') };
+}
+
+function descifrarCvv(blob, accessToken) {
+    if (!blob || typeof blob !== 'object' || blob.v !== 1 || !blob.iv || !blob.tag || !blob.data || !accessToken) return null;
+    try {
+        const decipher = crypto.createDecipheriv(
+            'aes-256-gcm',
+            claveBoveda(accessToken),
+            Buffer.from(blob.iv, 'base64')
+        );
+        decipher.setAuthTag(Buffer.from(blob.tag, 'base64'));
+        const dec = Buffer.concat([decipher.update(Buffer.from(blob.data, 'base64')), decipher.final()]).toString('utf8');
+        return /^\d{3,4}$/.test(dec) ? dec : null;
+    } catch {
+        return null;
+    }
+}
+
+async function leerCvvGuardado() {
+    const prefs = await db.preferencias(CLAVE_CVV);
+    const saved = prefs[CLAVE_CVV];
+    return saved && typeof saved === 'object' ? saved : null;
+}
 
 async function exclusivo(id, fn) {
     exigir(!ocupadas.has(id), 'Ya hay un pago en curso para esta deuda. Espera unos segundos.', 409);
@@ -79,6 +117,7 @@ router.get('/config', async (req, res, next) => {
         });
         const config = await leerConfigAdmin();
         const tarjeta = await leerTarjetaGuardada();
+        const cvvBlob = await leerCvvGuardado();
         const esGerente = req.session.usuario?.rol === 'gerente';
         res.json({
             habilitado: Boolean(creds),
@@ -91,7 +130,8 @@ router.get('/config', async (req, res, next) => {
             medios: config.medios,
             notaAdmin: config.notaAdmin,
             correoPagador: esGerente ? config.correoPagador : '',
-            tarjetaGuardada: tarjetaPublica(tarjeta, esGerente)
+            tarjetaGuardada: tarjetaPublica(tarjeta, esGerente),
+            pagoUnClicListo: Boolean(tarjeta && cvvBlob && creds && descifrarCvv(cvvBlob, creds.accessToken))
         });
     } catch (e) {
         next(e);
@@ -115,6 +155,7 @@ router.put('/config', async (req, res, next) => {
         let cambioCreds = '';
         if (limpiarCredenciales === true) {
             await db.guardar(CLAVE_CREDS, null);
+            await db.guardar(CLAVE_CVV, null);
             cambioCreds = ' · credenciales web limpiadas (vuelve a variables del servidor)';
         } else if ((typeof publicKey === 'string' && publicKey.trim()) || (typeof accessToken === 'string' && accessToken.trim())) {
             const actual = mp.credencialesEfectivas((await db.preferencias(CLAVE_CREDS))[CLAVE_CREDS]);
@@ -124,12 +165,16 @@ router.put('/config', async (req, res, next) => {
             exigir(validas, 'Revisa los campos de Mercado Pago. Usa Public Key en la clave pública y Access Token en la privada. No uses Client Secret.');
             const verificadas = await mp.verificarEntorno(validas);
             await db.guardar(CLAVE_CREDS, validas);
+            if (!actual || actual.publicKey !== validas.publicKey || actual.accessToken !== validas.accessToken) {
+                await db.guardar(CLAVE_CVV, null);
+            }
             cambioCreds = ` · credenciales MP actualizadas (${mp.esSandbox(verificadas) ? 'Prueba' : 'Producción'})`;
         }
 
         await db.guardar(CLAVE_CONFIG, limpio);
         const creds = await leerCredsActivas();
         const tarjeta = await leerTarjetaGuardada();
+        const cvvBlob = await leerCvvGuardado();
         await auditoria.registrar(
             req,
             'config.mercadopago',
@@ -144,6 +189,7 @@ router.put('/config', async (req, res, next) => {
             publicKey: creds ? creds.publicKey : null,
             accessTokenMask: creds ? mp.enmascarar(creds.accessToken) : null,
             tarjetaGuardada: tarjetaPublica(tarjeta),
+            pagoUnClicListo: Boolean(tarjeta && cvvBlob && creds && descifrarCvv(cvvBlob, creds.accessToken)),
             ...limpio
         });
     } catch (e) {
@@ -203,10 +249,13 @@ router.post('/tarjeta-guardada', async (req, res, next) => {
             cardholderName: card.cardholderName || String(body.cardholderName || '').trim().slice(0, 120),
             paymentMethodId: card.paymentMethodId || String(body.paymentMethodId || '').trim(),
             paymentTypeId: card.paymentTypeId || String(body.paymentTypeId || 'credit_card').trim(),
-            email: customer.email || email
+            email: customer.email || email,
+            payerDocType: String(body.payerDocType || 'DNI').trim().slice(0, 10),
+            payerDocNumber: String(body.payerDocNumber || '').replace(/\D/g, '').slice(0, 20)
         };
 
         await db.guardar(CLAVE_TARJETA, metadata);
+        await db.guardar(CLAVE_CVV, null);
 
         // Si había una tarjeta anterior distinta en el mismo customer, intentar limpiarla sin bloquear
         if (anterior && anterior.cardId && anterior.cardId !== metadata.cardId) {
@@ -255,6 +304,7 @@ router.delete('/tarjeta-guardada', async (req, res, next) => {
         }
 
         await db.guardar(CLAVE_TARJETA, null);
+        await db.guardar(CLAVE_CVV, null);
         await auditoria.registrar(
             req,
             'config.tarjeta_eliminada',
@@ -262,6 +312,60 @@ router.delete('/tarjeta-guardada', async (req, res, next) => {
         );
 
         res.json({ ok: true });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// POST /api/mp/tarjeta-guardada/activar-un-clic — Solo gerente
+router.post('/tarjeta-guardada/activar-un-clic', async (req, res, next) => {
+    try {
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el gerente puede activar el pago en 1 clic.', 403);
+        const body = req.body || {};
+        for (const campo of CAMPOS_PAN_PROHIBIDOS) {
+            exigir(body[campo] === undefined, 'Por seguridad PCI-DSS, nunca envíes número de tarjeta al servidor.', 400);
+        }
+
+        const creds = await leerCredsActivas();
+        exigir(creds, 'Configura primero tus credenciales de Mercado Pago.', 503);
+
+        const tarjeta = await leerTarjetaGuardada();
+        exigir(tarjeta, 'No hay una tarjeta corporativa guardada.', 409);
+
+        const securityCode = String(body.securityCode || '').trim();
+        exigir(/^\d{3,4}$/.test(securityCode), 'Ingresa un código de seguridad (CVV) válido de 3 o 4 dígitos.', 400);
+
+        await mp.crearCardTokenDesdeServidor({
+            publicKey: creds.publicKey,
+            cardId: tarjeta.cardId,
+            securityCode,
+            deviceSessionId: body.deviceSessionId
+        });
+
+        await db.guardar(CLAVE_CVV, cifrarCvv(securityCode, creds.accessToken));
+        await auditoria.registrar(
+            req,
+            'config.tarjeta_un_clic_activado',
+            `Pago 1-clic activado para ${tarjeta.brand} •••• ${tarjeta.lastFour}`
+        );
+
+        res.json({ ok: true, pagoUnClicListo: true });
+    } catch (e) {
+        next(e);
+    }
+});
+
+// DELETE /api/mp/tarjeta-guardada/activar-un-clic — Solo gerente
+router.delete('/tarjeta-guardada/activar-un-clic', async (req, res, next) => {
+    try {
+        exigir(req.session.usuario?.rol === 'gerente', 'Solo el gerente puede desactivar el pago en 1 clic.', 403);
+        await db.guardar(CLAVE_CVV, null);
+        await auditoria.registrar(
+            req,
+            'config.tarjeta_un_clic_desactivado',
+            'Pago 1-clic desactivado'
+        );
+        res.json({ ok: true, pagoUnClicListo: false });
     } catch (e) {
         next(e);
     }
@@ -372,11 +476,20 @@ router.post('/pagar', async (req, res, next) => {
         exigir(config.medios.includes('tarjeta') || Boolean(tarjetaGuardada),
             'El administrador aún no ha habilitado el pago con tarjeta.', 403);
 
-        const usarGuardada = body.usarTarjetaGuardada === true ||
+        const usarGuardada = body.pagoUnClic === true ||
+            body.usarTarjetaGuardada === true ||
             (body.usarTarjetaGuardada !== false && Boolean(tarjetaGuardada) && !body.paymentMethodId);
+        const esUnClic = body.pagoUnClic === true || (usarGuardada && !body.token);
 
         if (usarGuardada) {
             exigir(tarjetaGuardada, 'No hay una tarjeta corporativa pre-configurada por el administrador.', 409);
+        }
+
+        let cvvUnClic = null;
+        if (esUnClic) {
+            const cvvBlob = await leerCvvGuardado();
+            cvvUnClic = descifrarCvv(cvvBlob, creds.accessToken);
+            exigir(cvvUnClic, 'El gerente debe activar el pago 1-clic en Configuración.', 409);
         }
 
         const resultado = await exclusivo(id, async () => {
@@ -400,6 +513,17 @@ router.post('/pagar', async (req, res, next) => {
                 referencia
             });
 
+            let tokenEfectivo = body.token;
+            if (!pago && esUnClic) {
+                const freshToken = await mp.crearCardTokenDesdeServidor({
+                    publicKey: creds.publicKey,
+                    cardId: tarjetaGuardada.cardId,
+                    securityCode: cvvUnClic,
+                    deviceSessionId: body.deviceSessionId
+                });
+                tokenEfectivo = freshToken.id;
+            }
+
             // La reserva en BD protege incluso si el servidor reinicia entre la orden y el PDF.
             const espera={tipo:'tarjeta',inicio:Date.now(),referencia,comercio:creds.comercio?.id||'prueba',consultas:0};
             exigir(await db.cambiarEspera(id,item.revision??0,null,espera),'Otra operación cambió esta deuda. Revisa Salidas bancarias.',409);
@@ -409,15 +533,16 @@ router.post('/pagar', async (req, res, next) => {
                     referencia,
                     monto,
                     medio: 'tarjeta',
-                    token: body.token,
+                    token: tokenEfectivo,
                     customerId: usarGuardada ? tarjetaGuardada.customerId : undefined,
                     paymentMethodId: usarGuardada ? tarjetaGuardada.paymentMethodId : body.paymentMethodId,
                     paymentTypeId: usarGuardada ? tarjetaGuardada.paymentTypeId : body.paymentTypeId,
                     installments: body.installments || 1,
                     payerEmail: usarGuardada ? tarjetaGuardada.email : (body.payerEmail || config.correoPagador),
-                    payerDocType: body.payerDocType,
-                    payerDocNumber: body.payerDocNumber,
-                    lastFour: usarGuardada ? tarjetaGuardada.lastFour : body.lastFour
+                    payerDocType: usarGuardada ? (tarjetaGuardada.payerDocType || 'DNI') : body.payerDocType,
+                    payerDocNumber: usarGuardada ? (tarjetaGuardada.payerDocNumber || undefined) : body.payerDocNumber,
+                    lastFour: usarGuardada ? tarjetaGuardada.lastFour : body.lastFour,
+                    deviceSessionId: body.deviceSessionId
                 });
                 return await finalizarPagoAprobado({ item, pago, referencia, creds, req });
             } catch(error) {

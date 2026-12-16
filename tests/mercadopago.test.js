@@ -506,3 +506,190 @@ test('Rutas /api/mp: tarjeta corporativa guardada (PCI-DSS), pago a proveedor y 
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test('Pago instantáneo 1-clic: activación cifrada por gerente, pago sin CVV por asistente con antifraude y limpieza automática', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cg-mp-1c-'));
+    const prevLocalDb = process.env.LOCAL_DB_PATH;
+    process.env.LOCAL_DB_PATH = path.join(dir, 'db.json');
+    await db.initDatabase();
+
+    let tokenSeq = 0;
+    let lastCardTokenReq = null;
+    let lastOrderReq = null;
+    mp.setFetchImpl(async (url, opts) => {
+        if (url.includes('/v1/customers/search')) {
+            return { ok: true, status: 200, json: async () => ({ results: [{ id: 'CUST_1C_1', email: 'test_payer_999@testuser.com' }] }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/customers/CUST_1C_1/cards' && opts.method === 'POST') {
+            return {
+                ok: true,
+                status: 201,
+                json: async () => ({
+                    id: 'CARD_1C_555',
+                    last_four_digits: '1234',
+                    expiration_month: 11,
+                    expiration_year: 2030,
+                    cardholder: { name: 'GERENTE GENERAL' },
+                    payment_method: { id: 'visa', name: 'Visa', payment_type_id: 'credit_card' }
+                })
+            };
+        }
+        if (url.startsWith('https://api.mercadopago.com/v1/customers/CUST_1C_1/cards/') && opts.method === 'DELETE') {
+            return { ok: true, status: 200, json: async () => ({ id: 'CARD_1C_555' }) };
+        }
+        if (url.startsWith('https://api.mercadopago.com/v1/card_tokens?public_key=') && opts.method === 'POST') {
+            lastCardTokenReq = { url, headers: opts.headers, body: JSON.parse(opts.body) };
+            tokenSeq++;
+            return { ok: true, status: 201, json: async () => ({ id: `tok_server_${tokenSeq}`, last_four_digits: '1234' }) };
+        }
+        if (url.startsWith('https://api.mercadopago.com/v1/payments/search')) {
+            return { ok: true, status: 200, json: async () => ({ results: [] }) };
+        }
+        if (url === 'https://api.mercadopago.com/v1/orders' && opts.method === 'POST') {
+            const body = JSON.parse(opts.body);
+            lastOrderReq = { headers: opts.headers, body };
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    id: 'ORD_1C_777',
+                    status: 'processed',
+                    status_detail: 'accredited',
+                    total_amount: body.total_amount,
+                    last_updated_date: '2026-12-16T01:00:00Z',
+                    transactions: {
+                        payments: [{
+                            id: 'PAY_1C_888',
+                            status: 'processed',
+                            status_detail: 'accredited',
+                            amount: body.total_amount,
+                            payment_method: { id: 'visa', type: 'credit_card', last_four_digits: '1234' }
+                        }]
+                    }
+                })
+            };
+        }
+        throw new Error('Mock MP 1-clic inesperado: ' + url);
+    });
+
+    const server = await new Promise(resolve => {
+        const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    try {
+        const loginGerente = await reqJson(baseUrl, '/api/auth/login', {
+            method: 'POST',
+            body: { username: 'gerente', password: 'gerente123' }
+        });
+        const loginAsist = await reqJson(baseUrl, '/api/auth/login', {
+            method: 'POST',
+            body: { username: 'asistente', password: 'asistente123' }
+        });
+
+        // 1. POST /api/mp/tarjeta-guardada rechaza PAN y CVV con 400 y guarda payerDocType/payerDocNumber
+        const rejectCvvSave = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { token: 'tok_x', email: 'test_payer_999@testuser.com', cvv: '123' }
+        });
+        assert.equal(rejectCvvSave.status, 400);
+
+        const saveCard = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: {
+                token: 'tok_save_1c',
+                email: 'test_payer_999@testuser.com',
+                payerDocType: 'DNI',
+                payerDocNumber: '44556677'
+            }
+        });
+        assert.equal(saveCard.status, 201);
+        const storedCard = (await reqJson(baseUrl, '/api/mp/tarjeta-guardada', { cookie: loginGerente.cookie })).data.tarjeta;
+        assert.equal(storedCard.payerDocType, 'DNI');
+        assert.equal(storedCard.payerDocNumber, '44556677');
+
+        // 2. Asistente no puede activar 1-clic (403); gerente sí, validando contra /v1/card_tokens y sin exponer CVV
+        const asistActivar = await reqJson(baseUrl, '/api/mp/tarjeta-guardada/activar-un-clic', {
+            method: 'POST',
+            cookie: loginAsist.cookie,
+            body: { securityCode: '456' }
+        });
+        assert.equal(asistActivar.status, 403);
+
+        const gerActivar = await reqJson(baseUrl, '/api/mp/tarjeta-guardada/activar-un-clic', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { securityCode: '456', deviceSessionId: 'dev-act-1' }
+        });
+        assert.equal(gerActivar.status, 200);
+        assert.equal(gerActivar.data.pagoUnClicListo, true);
+        assert.equal(lastCardTokenReq.body.card_id, 'CARD_1C_555');
+        assert.equal(lastCardTokenReq.body.security_code, '456');
+        assert.equal(lastCardTokenReq.headers['X-meli-session-id'], 'dev-act-1');
+        assert.equal(lastCardTokenReq.headers.Authorization, undefined);
+
+        const cfgAsist = await reqJson(baseUrl, '/api/mp/config', { cookie: loginAsist.cookie });
+        assert.equal(cfgAsist.status, 200);
+        assert.equal(cfgAsist.data.pagoUnClicListo, true);
+        assert.ok(!JSON.stringify(cfgAsist.data).includes('456'));
+
+        // 3. Asistente ejecuta pago 1-clic SIN token ni cvv -> backend crea card_token, envía X-meli-session-id y DNI, genera PDF y marca pagado
+        const pay1c = await reqJson(baseUrl, '/api/mp/pagar', {
+            method: 'POST',
+            cookie: loginAsist.cookie,
+            body: {
+                id: 1,
+                revision: 0,
+                medio: 'tarjeta',
+                usarTarjetaGuardada: true,
+                pagoUnClic: true,
+                deviceSessionId: 'dev-123'
+            }
+        });
+        assert.equal(pay1c.status, 200);
+        assert.equal(pay1c.data.obligacion.estado, 'pagado');
+        assert.equal(pay1c.data.confirmacion_pasarela.order_id, 'ORD_1C_777');
+        assert.equal(lastCardTokenReq.headers['X-meli-session-id'], 'dev-123');
+        assert.equal(lastOrderReq.headers['X-meli-session-id'], 'dev-123');
+        assert.deepEqual(lastOrderReq.body.payer, {
+            customer_id: 'CUST_1C_1',
+            identification: { type: 'DNI', number: '44556677' }
+        });
+
+        const pdf1c = await fetch(baseUrl + '/api/obligaciones/1/comprobante', {
+            headers: { Cookie: loginAsist.cookie }
+        });
+        assert.equal(pdf1c.status, 200);
+        assert.match(pdf1c.headers.get('content-type') || '', /application\/pdf/);
+
+        // 5. Reemplazar o eliminar la tarjeta limpia automáticamente el CVV cifrado (pagoUnClicListo: false)
+        const replaceCard = await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { token: 'tok_replace', email: 'test_payer_999@testuser.com' }
+        });
+        assert.equal(replaceCard.status, 201);
+        const cfgAfterReplace = await reqJson(baseUrl, '/api/mp/config', { cookie: loginGerente.cookie });
+        assert.equal(cfgAfterReplace.data.pagoUnClicListo, false);
+
+        // Reactivar y luego eliminar tarjeta -> también limpia CVV cifrado
+        assert.equal((await reqJson(baseUrl, '/api/mp/tarjeta-guardada/activar-un-clic', {
+            method: 'POST',
+            cookie: loginGerente.cookie,
+            body: { securityCode: '789' }
+        })).status, 200);
+        assert.equal((await reqJson(baseUrl, '/api/mp/tarjeta-guardada', {
+            method: 'DELETE',
+            cookie: loginGerente.cookie
+        })).status, 200);
+        const cfgAfterDel = await reqJson(baseUrl, '/api/mp/config', { cookie: loginGerente.cookie });
+        assert.equal(cfgAfterDel.data.pagoUnClicListo, false);
+    } finally {
+        mp.resetFetchImpl();
+        await new Promise(resolve => server.close(resolve));
+        process.env.LOCAL_DB_PATH = prevLocalDb;
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

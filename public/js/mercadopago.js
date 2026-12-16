@@ -9,7 +9,8 @@ window.PagoMP = (() => {
         medios: [],
         notaAdmin: '',
         correoPagador: '',
-        tarjetaGuardada: null
+        tarjetaGuardada: null,
+        pagoUnClicListo: false
     };
     let mpSdk = null;
     let cardBrickController = null;
@@ -146,7 +147,9 @@ window.PagoMP = (() => {
                             email: emailFinal,
                             paymentMethodId: formData.payment_method_id,
                             paymentTypeId: additionalData?.paymentTypeId || 'credit_card',
-                            cardholderName: additionalData?.cardholderName || ''
+                            cardholderName: additionalData?.cardholderName || '',
+                            payerDocType: formData?.payer?.identification?.type || 'DNI',
+                            payerDocNumber: formData?.payer?.identification?.number || ''
                         }, 'POST');
                         if (!respuesta.tarjeta?.cardId) throw new Error('Falta la confirmación del servidor.');
                         await cargarAjustes(respuesta.tarjeta.cardId);
@@ -186,7 +189,11 @@ window.PagoMP = (() => {
                 : 'Completa el formulario y pulsa Guardar tarjeta corporativa.');
         } else if (tarjeta) {
             estadoTarjeta('Guardada' + terminacion, (configActual.sandbox ? 'Modo de prueba. ' : '') +
-                (configActual.habilitado ? 'Registro confirmado por el servidor. El código de seguridad no se guarda.' : 'Falta configurar Mercado Pago para usarla.'), 'text-emerald-800');
+                (configActual.habilitado
+                    ? (configActual.pagoUnClicListo
+                        ? 'Registro confirmado. Pago instantáneo 1-clic activo.'
+                        : 'Registro confirmado por el servidor. El código de seguridad no se guarda.')
+                    : 'Falta configurar Mercado Pago para usarla.'), 'text-emerald-800');
         } else {
             estadoTarjeta('Sin tarjeta', configActual.habilitado
                 ? 'El servidor no tiene una tarjeta registrada.'
@@ -248,6 +255,59 @@ window.PagoMP = (() => {
                     revelar = !revelar;
                     pintarDatos();
                 };
+            }
+
+            const unClicActivo = el('un-clic-activo');
+            const formUnClic = el('form-activar-un-clic');
+            const cvvUnClic = el('un-clic-cvv');
+            const avisoUnClic = el('un-clic-aviso');
+            const btnActivarUnClic = el('btn-activar-un-clic');
+            const btnDesactivarUnClic = el('btn-desactivar-un-clic');
+            if (unClicActivo && formUnClic) {
+                const listo = Boolean(configActual.pagoUnClicListo);
+                unClicActivo.classList.toggle('hidden', !listo);
+                formUnClic.classList.toggle('hidden', listo);
+                if (avisoUnClic) avisoUnClic.textContent = '';
+                if (cvvUnClic) cvvUnClic.value = '';
+
+                formUnClic.onsubmit = async (e) => {
+                    e.preventDefault();
+                    const securityCode = String(cvvUnClic?.value || '').replace(/\D/g, '');
+                    if (!/^\d{3,4}$/.test(securityCode)) {
+                        if (avisoUnClic) avisoUnClic.textContent = 'Ingresa un CVV válido de 3 o 4 dígitos.';
+                        return;
+                    }
+                    if (avisoUnClic) avisoUnClic.textContent = '';
+                    if (btnActivarUnClic) btnActivarUnClic.disabled = true;
+                    try {
+                        await api('tarjeta-guardada/activar-un-clic', {
+                            securityCode,
+                            deviceSessionId: window.MP_DEVICE_SESSION_ID || undefined
+                        }, 'POST');
+                        Toast.success('Pago instantáneo 1-clic activado.');
+                        await cargarAjustes();
+                    } catch (err) {
+                        if (avisoUnClic) avisoUnClic.textContent = err.message || 'No se pudo activar el pago 1-clic.';
+                    } finally {
+                        if (cvvUnClic) cvvUnClic.value = '';
+                        if (btnActivarUnClic) btnActivarUnClic.disabled = false;
+                    }
+                };
+
+                if (btnDesactivarUnClic) {
+                    btnDesactivarUnClic.onclick = async () => {
+                        btnDesactivarUnClic.disabled = true;
+                        try {
+                            await api('tarjeta-guardada/activar-un-clic', null, 'DELETE');
+                            Toast.success('Pago 1-clic desactivado.');
+                            await cargarAjustes();
+                        } catch (err) {
+                            Toast.error(err.message);
+                        } finally {
+                            btnDesactivarUnClic.disabled = false;
+                        }
+                    };
+                }
             }
 
             const btnReemplazar = el('btn-reemplazar-tarjeta');
@@ -559,13 +619,25 @@ window.PagoMP = (() => {
 
             if (esGuardada) {
                 await desmontarBrick();
+                const esUnClic = Boolean(configActual.pagoUnClicListo);
                 el('orden-saved-brand').textContent = `${tarjeta.brand || 'Tarjeta'} · ${etiquetaTipoTarjeta(tarjeta.paymentTypeId)}`;
                 el('orden-saved-last4').textContent = `•••• •••• •••• ${tarjeta.lastFour || '****'}`;
-                el('orden-saved-meta').textContent = 'Mercado Pago pide el CVV en cada pago. No se guarda.';
+                el('orden-saved-meta').textContent = esUnClic
+                    ? 'Pago instantáneo autorizado por Gerencia'
+                    : 'Mercado Pago pide el CVV en cada pago. No se guarda.';
+                const cvvWrap = el('saved-cvv-wrap');
                 const cvvInput = el('saved-cvv');
+                const btnConfirmar = el('btn-confirmar-saved');
+                if (cvvWrap) cvvWrap.classList.toggle('hidden', esUnClic);
                 if (cvvInput) {
+                    cvvInput.required = !esUnClic;
                     cvvInput.value = '';
-                    setTimeout(() => cvvInput.focus(), 50);
+                    if (!esUnClic) setTimeout(() => cvvInput.focus(), 50);
+                }
+                if (btnConfirmar) {
+                    btnConfirmar.textContent = esUnClic
+                        ? `Pagar S/ ${Number(item.monto).toFixed(2)} ahora (1 clic)`
+                        : 'Confirmar Pago';
                 }
             } else {
                 await renderCardBrick(sdk, item);
@@ -580,31 +652,43 @@ window.PagoMP = (() => {
             formSaved.onsubmit = async (e) => {
                 e.preventDefault();
                 if (!tarjeta) return;
+                const esUnClic = Boolean(configActual.pagoUnClicListo);
                 const cvvInput = el('saved-cvv');
-                const securityCode = String(cvvInput?.value || '').replace(/\D/g, '');
-                if (!/^\d{3,4}$/.test(securityCode)) {
-                    el('orden-estado').textContent = 'Ingresa el código de seguridad (CVV) de 3 o 4 dígitos.';
-                    return;
+                let securityCode = '';
+                if (!esUnClic) {
+                    securityCode = String(cvvInput?.value || '').replace(/\D/g, '');
+                    if (!/^\d{3,4}$/.test(securityCode)) {
+                        el('orden-estado').textContent = 'Ingresa el código de seguridad (CVV) de 3 o 4 dígitos.';
+                        return;
+                    }
                 }
 
                 const btn = el('btn-confirmar-saved');
                 await window.conCarga(btn, 'Procesando pago...', async () => {
-                    el('orden-estado').textContent = 'Validando tarjeta y procesando pago...';
+                    el('orden-estado').textContent = esUnClic
+                        ? 'Procesando pago instantáneo 1-clic...'
+                        : 'Validando tarjeta y procesando pago...';
                     try {
-                        const cardToken = await sdk.createCardToken({
-                            cardId: tarjeta.cardId,
-                            securityCode
-                        });
-                        if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
-
-                        const resp = await api('pagar', {
+                        const payload = {
                             comercioId: itemActual.comercioId,
                             id: itemActual.id,
                             revision: itemActual.revision,
                             medio: 'tarjeta',
                             usarTarjetaGuardada: true,
-                            token: cardToken.id
-                        }, 'POST');
+                            deviceSessionId: window.MP_DEVICE_SESSION_ID || undefined
+                        };
+                        if (esUnClic) {
+                            payload.pagoUnClic = true;
+                        } else {
+                            const cardToken = await sdk.createCardToken({
+                                cardId: tarjeta.cardId,
+                                securityCode
+                            });
+                            if (!cardToken?.id) throw new Error('No se pudo tokenizar la tarjeta guardada.');
+                            payload.token = cardToken.id;
+                        }
+
+                        const resp = await api('pagar', payload, 'POST');
 
                         if (cvvInput) cvvInput.value = '';
                         dialogo.close();
@@ -612,7 +696,7 @@ window.PagoMP = (() => {
                         Toast.success(resp.mensaje || 'Pago con tarjeta corporativa aprobado y certificado.');
                         if (window.AsistenteModule) await window.AsistenteModule.cargarObligaciones();
                     } catch (err) {
-                        cvvInput.value = '';
+                        if (cvvInput) cvvInput.value = '';
                         el('orden-estado').textContent = err.message || 'No se pudo completar el pago con la tarjeta guardada.';
                     }
                 });
@@ -663,7 +747,8 @@ window.PagoMP = (() => {
                         payerEmail: formData.payer?.email || configActual.correoPagador,
                         payerDocType: formData.payer?.identification?.type,
                         payerDocNumber: formData.payer?.identification?.number,
-                        lastFour: additionalData?.lastFourDigits || undefined
+                        lastFour: additionalData?.lastFourDigits || undefined,
+                        deviceSessionId: window.MP_DEVICE_SESSION_ID || undefined
                     }, 'POST').then(async (resp) => {
                         el('orden').close();
                         document.getElementById('modal-pagar-obligacion')?.classList.add('hidden');

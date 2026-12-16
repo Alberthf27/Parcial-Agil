@@ -10,7 +10,7 @@
 ## Checklist rápido 5 minutos ANTES de proyectar
 
 1. En **Configuración → Correo para Reportes PDF**, comprueba el destinatario de Resend. Con el remitente de prueba usa el correo de registro.
-2. **Tarjeta Corporativa (EN PRIVADO, antes de conectar el proyector):** **Configuración** → **Tarjeta Corporativa** → **Registrar tarjeta** (guardar la tarjeta tokenizada en Mercado Pago). Al terminar, los datos del titular, vencimiento y correo quedan **enmascarados automáticamente**.
+2. **Tarjeta Corporativa y Pago 1-Clic (EN PRIVADO, antes de conectar el proyector):** **Configuración** → **Tarjeta Corporativa** → **Registrar tarjeta** (guardar la tarjeta tokenizada en Mercado Pago) y luego ingresar el CVV una única vez en **Activar pago 1-clic** (se valida contra Mercado Pago y se guarda cifrado con AES-256-GCM en servidor). Al terminar, los datos del titular, vencimiento y correo quedan **enmascarados automáticamente** y el asistente podrá pagar en **1 solo clic** sin ver ni escribir jamás el CVV.
    - Para la exposición evita cargos reales. Mercado Pago abona al comercio configurado, no al CCI del catálogo.
 3. **Avisos Push del dispositivo:** en Chrome/Edge (ventana normal, NO incógnito), hacer clic en **Activar avisos del dispositivo** (barra lateral izquierda) y aceptar el permiso del navegador.
 
@@ -60,10 +60,11 @@ Ir a **Obligaciones**:
 
 En cualquier deuda pendiente → clic en **`Pagar`**:
 
-### 3A. Pago Directo con Tarjeta (Mercado Pago PCI-DSS)
+### 3A. Pago Directo con Tarjeta en 1 Clic (Mercado Pago PCI-DSS + Antifraude)
 - Pestaña **Pago Directo (Tarjeta)** → **Pagar con Tarjeta**:
-  - Muestra la tarjeta corporativa pre-configurada (`•••• •••• •••• 1234`, sin exponer titular ni vencimiento) y pide **solo el CVV oculto (`•••`)**.
-  - Incluye opción **Usar otra tarjeta** por si el evaluador desea probar con otra tarjeta en vivo.
+  - Con **Pago 1-clic activo** (pre-autorizado por Gerencia en Configuración), muestra la tarjeta corporativa protegida (`•••• •••• •••• 1234`, sin exponer titular, vencimiento ni CVV) y permite liquidar al instante con **1 solo clic** (`Pagar S/ X.XX ahora (1 clic)`).
+  - Si Pago 1-clic no está activado, solicita el CVV oculto como respaldo.
+  - Incluye siempre la opción **Usar otra tarjeta** por si el evaluador desea probar con otra tarjeta en vivo, y envía el blindaje antifraude oficial `security.js` (`X-meli-session-id`) junto con la identificación del titular.
 - **Fiabilidad nivel fintech:**
   - La referencia `CG-DEUDA-{id}-REV-{rev}` permite conciliar los pagos con `GET /v1/payments/search` y `POST /api/mp/webhook`. La cabecera `X-Idempotency-Key` se calcula con la referencia y el token. Al reenviar el mismo token se conserva la clave. Tras un rechazo, un token nuevo genera otra clave.
   - Solo si Mercado Pago responde `processed / accredited`, guarda el JSON oficial en `confirmacion_pasarela`, genera el **PDF certificado** automáticamente y cambia el estado a `pagado`.
