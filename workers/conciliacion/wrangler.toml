@@ -1,6 +1,7 @@
 name = "cashflow-conciliacion-1496639370"
 main = "index.mjs"
 compatibility_date = "2025-10-01"
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = false
 preview_urls = false
 
