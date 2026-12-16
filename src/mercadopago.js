@@ -248,7 +248,7 @@ async function pagarOrden({
         const fallido = (data?.data ?? data)?.transactions?.payments?.[0];
         const codigo = [fallido?.status_detail, String(error?.details?.[0] ?? '').split(':').pop().trim(), error?.code]
             .find(c => Object.hasOwn(MENSAJES_ERROR, c));
-        if (respuesta.status >= 500) exigir(false, 'No se pudo confirmar el resultado con Mercado Pago. Verifica el estado antes de reintentar.', 502);
+        if (respuesta.status >= 500 || [408,409,429].includes(respuesta.status)) exigir(false, 'No se pudo confirmar el resultado con Mercado Pago.', 502);
         if (codigo) exigir(false, MENSAJES_ERROR[codigo], 402);
         if (error?.code === 'failed' || fallido?.status === 'failed') {
             exigir(false, 'Mercado Pago rechazó la operación. Consulta el detalle en la actividad del comercio antes de reintentar.', 402);
@@ -261,7 +261,7 @@ async function pagarOrden({
     const status = pago.status || data.status;
     const statusDetail = pago.status_detail || data.status_detail || '';
 
-    if (status === 'processed' && (statusDetail === 'accredited' || !statusDetail)) {
+    if (status === 'processed' && (pago.id || data.id) && (statusDetail === 'accredited' || !statusDetail)) {
         const pmResp = pago.payment_method || {};
         const confirmacion = {
             order_id: data.id,
@@ -285,7 +285,7 @@ async function pagarOrden({
         };
     }
 
-    if (status === 'action_required' || status === 'in_process' || status === 'pending') {
+    if (!['failed','rejected','cancelled','canceled'].includes(status)) {
         exigir(false, 'El pago quedó pendiente de validación adicional en Mercado Pago. Verifica antes de reintentar.', 409);
     }
 
@@ -296,7 +296,8 @@ async function pagarOrden({
 function normalizarPagoAprobado(p, fallbackOrderId = null) {
     if (!p || typeof p !== 'object') return null;
     const status = p.status;
-    if (status !== 'approved' && status !== 'processed') return null;
+    if (!p.id || (status !== 'approved' && status !== 'processed') ||
+        (p.status_detail && p.status_detail!=='accredited') || Number(p.transaction_amount_refunded)>0) return null;
     const ordenMP = p.point_of_interaction?.references?.find?.(r => r.type === 'ORDER_MP');
     const confirmacion = {
         order_id: String(ordenMP?.id || p.order?.id || fallbackOrderId || p.id),
@@ -344,12 +345,12 @@ async function obtenerPagoPorId({ accessToken, paymentId }, fetchImpl) {
 }
 
 // Solo lectura. El filtro del API no sustituye comprobar quién pagó cada movimiento.
-async function salidasAcreditadas(creds, fetchImpl) {
+async function salidasAcreditadas(creds, fetchImpl, dias=1) {
     const cuenta=creds?.comercio?.id;
     exigir(cuenta && !esSandbox(creds),'Se necesita una cuenta de producción verificada.',409);
     const pagos=[];
     for(let offset=0; offset<1000; offset+=50) {
-        const params=new URLSearchParams({'payer.id':cuenta,range:'date_created',begin_date:'NOW-1DAYS',
+        const params=new URLSearchParams({'payer.id':cuenta,range:'date_created',begin_date:'NOW-'+dias+'DAYS',
             end_date:'NOW',limit:'50',offset:String(offset),sort:'date_created',criteria:'desc'});
         const {respuesta,data}=await mpJsonRequest('https://api.mercadopago.com/v1/payments/search?'+params,
             {accessToken:creds.accessToken,method:'GET'},fetchImpl);
@@ -361,7 +362,7 @@ async function salidasAcreditadas(creds, fetchImpl) {
                 || p.live_mode!==true || p.status!=='approved' || p.status_detail!=='accredited'
                 || p.currency_id!=='PEN' || !(Number(p.transaction_amount)>0) || !p.id
                 || Number(p.transaction_amount_refunded)>0 || !Number.isFinite(fecha)
-                || fecha<Date.now()-86400000 || fecha>Date.now()+60000) continue;
+                || fecha<Date.now()-dias*86400000 || fecha>Date.now()+60000) continue;
             pagos.push({
                 origen:'mercadopago_api',banco_origen:'Mercado Pago',moneda:'PEN',
                 monto:Number(p.transaction_amount),nro_operacion:String(p.id),fecha_hora:p.date_approved,

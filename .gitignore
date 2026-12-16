@@ -29,6 +29,7 @@ ehthumbs.db
 dist/
 build/
 .cache/
+.wrangler/
 
 
 # Demos & test uploads

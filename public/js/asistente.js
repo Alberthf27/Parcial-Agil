@@ -990,6 +990,9 @@ window.AsistenteModule = {
                         <span class="text-xs text-slate-400 font-mono">ANULADO</span>
                     </div>
                 `;
+            } else if (item.espera_pago) {
+                actionHtml = `<button type="button" onclick="event.stopPropagation(); window.switchAppModule('salidas')"
+                    class="rounded bg-amber-50 text-amber-900 font-semibold px-2 py-1">En espera · Revisar</button>`;
             } else {
                 actionHtml = `
                     <div class="inline-flex items-center gap-1.5 justify-center whitespace-nowrap">
@@ -1149,6 +1152,7 @@ window.AsistenteModule = {
 
         const ahora = horaLima();
         document.getElementById('pagar-id').value = item.id;
+        document.getElementById('sal-esperar').classList.toggle('hidden',Boolean(item.espera_pago));
         document.getElementById('form-pagar-obligacion').dataset.revision = item.revision;
         Desglose.mostrar(document.getElementById('pagar-lineas'),item.detalles);
         Deudas.proveedor(item);

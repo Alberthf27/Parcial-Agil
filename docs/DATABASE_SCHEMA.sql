@@ -160,6 +160,9 @@ CREATE TABLE IF NOT EXISTS salidas_bancarias (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_salidas_estado_fecha ON salidas_bancarias(estado,created_at DESC);
+ALTER TABLE obligaciones ADD COLUMN IF NOT EXISTS espera_pago JSONB;
+CREATE INDEX IF NOT EXISTS idx_obligaciones_espera ON obligaciones(id)
+    WHERE espera_pago IS NOT NULL AND estado='pendiente';
 CREATE UNIQUE INDEX IF NOT EXISTS idx_salidas_obligacion ON salidas_bancarias(obligacion_id)
     WHERE estado='conciliada';
 END;

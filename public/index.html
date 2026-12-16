@@ -743,11 +743,13 @@
                         </div>
                     </div>
                     <p id="sal-aviso" role="status" class="text-blue-800 font-semibold"></p>
+                    <p id="sal-servicio" class="text-xs text-slate-700"></p>
+                    <div id="sal-esperas" class="space-y-2"></div>
                     <div id="sal-gerencia" class="hidden grid lg:grid-cols-2 gap-4">
                         <div class="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4">
                             <div><strong>Salidas de Mercado Pago</strong>
                             <p class="text-xs text-slate-600">Últimas 24 horas de la cuenta pagadora conectada. No consulta tu banco ni realiza cargos.</p></div>
-                            <div class="flex gap-3 items-center"><label class="text-xs"><input id="sal-auto" type="checkbox"> Cada minuto en esta pantalla</label>
+                            <div class="flex gap-3 items-center"><label class="text-xs"><input id="sal-auto" type="checkbox"> Consultar salidas en segundo plano · cada 5 min</label>
                             <button id="sal-sync" class="bg-teal-700 text-white rounded-md px-3 py-2">Sincronizar Mercado Pago</button></div>
                         </div>
                         <details class="rounded-xl border bg-white p-4">
@@ -1413,6 +1415,7 @@
                 </div>
 
                 <div id="pagar-lineas"></div>
+                <button type="button" id="sal-esperar" class="w-full text-left rounded-md border border-teal-600 text-teal-800 font-semibold text-xs p-2.5">Ya pagué fuera del sistema · Esperar confirmación</button>
                 <!-- Método de Pago -->
                 <div id="pago-demo" class="hidden p-2 rounded bg-amber-50 text-xs text-amber-950">
                     <strong>Simulación de proveedor · Sin cargo real</strong>

@@ -446,8 +446,28 @@ async function crear(filas, usuario) {
     return nuevas;
 }
 
+// Reserva persistente antes de contactar a la pasarela. Nunca se almacena el token de la tarjeta.
+async function cambiarEspera(id,revision,anterior,nueva) {
+    if (usePostgres) return (await query(`UPDATE obligaciones SET espera_pago=$4::jsonb
+        WHERE id=$1 AND estado='pendiente' AND revision=$2 AND espera_pago IS NOT DISTINCT FROM $3::jsonb
+        RETURNING id`,[id,revision,anterior?JSON.stringify(anterior):null,nueva?JSON.stringify(nueva):null])).rows.length===1;
+    const datos=readLocalDb();
+    const o=datos.obligaciones.find(o=>o.id===id && o.estado==='pendiente');
+    if (!o || (o.revision??0)!==revision || JSON.stringify(o.espera_pago??null)!==JSON.stringify(anterior??null)) return false;
+    o.espera_pago=nueva;
+    writeLocalDb(datos);
+    return true;
+}
+
+async function listarEsperas(){
+    if(usePostgres) return (await query("SELECT * FROM obligaciones WHERE estado='pendiente' AND espera_pago IS NOT NULL ORDER BY id")).rows;
+    return readLocalDb().obligaciones.filter(o=>o.estado==='pendiente' && o.espera_pago);
+}
+
 // La condición se comprueba al escribir, incluso si otra sesión ya leyó el mismo registro.
 async function actualizar(id, cambios, archivo, revision, salida) {
+    const esMP=Boolean(cambios.confirmacion_pasarela?.payment_id && cambios.metodo_pago?.startsWith('MP ·'));
+    const permiteExterna=Boolean(archivo && !esMP && !cambios.confirmacion_pasarela?.simulada);
     if (usePostgres) {
         // Solo se reciben claves construidas por el controlador.
         const campos = Object.keys(cambios).map((clave,i) => clave+' = $'+(i+2));
@@ -455,8 +475,9 @@ async function actualizar(id, cambios, archivo, revision, salida) {
             (k === 'detalles' || k === 'confirmacion_pasarela') ? (v == null ? null : JSON.stringify(v)) : v
         )];
         const condicion = revision === undefined ? '' : ' AND revision=$'+params.push(revision);
-        let sql = `UPDATE obligaciones SET ${campos.join(', ')}, updated_at=CURRENT_TIMESTAMP, revision=revision+1
-                   WHERE id=$1 AND estado='pendiente'${condicion} RETURNING *`;
+        const guarda=esMP ? "espera_pago->>'tipo'='tarjeta'" : permiteExterna ? "espera_pago->>'tipo'='externo'" : 'FALSE';
+        let sql = `UPDATE obligaciones SET ${campos.join(', ')}, espera_pago=NULL, updated_at=CURRENT_TIMESTAMP, revision=revision+1
+                   WHERE id=$1 AND estado='pendiente'${condicion} AND (espera_pago IS NULL OR ${guarda}) RETURNING *`;
         if (archivo) {
             const h = params.push(archivo.huella);
             const b = params.push(archivo.base64);
@@ -481,6 +502,8 @@ async function actualizar(id, cambios, archivo, revision, salida) {
     const db = readLocalDb();
     const item = db.obligaciones.find(o => o.id === id && o.estado === 'pendiente');
     if (!item || (revision !== undefined && revision !== (item.revision ?? 0))) return;
+    if (item.espera_pago && !(esMP && item.espera_pago.tipo==='tarjeta') &&
+        !(permiteExterna && item.espera_pago.tipo==='externo')) return;
     if (salida) {
         const alerta = db.salidas_bancarias.find(s=>s.id===salida.id && s.estado==='pendiente_vinculacion');
         if (!alerta) return;
@@ -493,6 +516,7 @@ async function actualizar(id, cambios, archivo, revision, salida) {
         if (Object.values(db.comprobantes).some(c => c.huella === archivo.huella)) conflicto('comprobantes_huella_key');
         db.comprobantes[id] = archivo;
     } else if (!cambios.estado) verificarDuplicado(db.obligaciones, {...item,...cambios});
+    if (item.espera_pago) item.espera_pago=null;
     Object.assign(item, cambios, {revision:(item.revision ?? 0)+1,updated_at:new Date().toISOString()});
     writeLocalDb(db);
     return item;
@@ -595,6 +619,7 @@ async function estadisticasSalidas() {
 }
 
 module.exports = {
+    cambiarEspera,listarEsperas,
     crearSalidaBancaria,listarSalidasBancarias,obtenerSalidaBancaria,actualizarSalidaBancaria,estadisticasSalidas,
     guardar, preferencias, cerrar: () => pool?.end?.(), initDatabase, query,
     nombresProveedor, crear, actualizar, comprobante,

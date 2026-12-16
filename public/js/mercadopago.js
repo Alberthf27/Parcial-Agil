@@ -404,7 +404,7 @@ window.PagoMP = (() => {
         if (tabs) tabs.classList.add('hidden');
         if (manual) manual.classList.remove('hidden');
 
-        if (!item || item.estado !== 'pendiente') return;
+        if (!item || item.estado !== 'pendiente' || item.espera_pago) return;
         const tarjetaHabilitada = configActual.medios.includes('tarjeta') || Boolean(configActual.tarjetaGuardada);
         if (!configActual.habilitado || !tarjetaHabilitada) return;
 

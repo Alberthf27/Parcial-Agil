@@ -76,7 +76,16 @@ En cualquier deuda pendiente → clic en **`Pagar`**:
 
 ### 3C. Conciliación automática de salidas bancarias
 
-**Vía directa con Mercado Pago.** En **Salidas bancarias → Sincronizar Mercado Pago**, el gerente puede consultar los pagos de las últimas 24 horas de la cuenta conectada como pagadora. La casilla de sincronización consulta cada minuto mientras el módulo está visible. Se excluyen cobros recibidos, operaciones fallidas, no acreditadas, de prueba o reembolsadas. Si falta el nombre del receptor se muestra su ID de comercio y se requiere revisar el destino antes de vincular. No consulta el estado de cuenta de una tarjeta externa. Esta operación solo lee pagos existentes.
+**Vía directa con Mercado Pago.** En **Salidas bancarias → Sincronizar Mercado Pago**, el gerente puede consultar los pagos de las últimas 24 horas de la cuenta conectada como pagadora. El servicio de Cloudflare solicita una revisión cada cinco minutos aunque el navegador esté cerrado. El gerente puede pausar la importación desde la casilla de segundo plano. Se excluyen cobros recibidos, operaciones fallidas, no acreditadas, de prueba o reembolsadas. Si falta el nombre del receptor se muestra su ID de comercio y se requiere revisar el destino antes de vincular. No consulta el estado de cuenta de una tarjeta externa. Esta operación solo lee pagos existentes.
+
+**Si la confirmación tarda**
+
+1. Si pagaste en otra aplicación, usa **Obligaciones → Pagar → Ya pagué fuera del sistema**. Se bloquea otro cobro y la deuda sigue pendiente. Si la alerta no llega, revisa el movimiento original y usa **Salidas bancarias → Adjuntar voucher** o vincula la salida correspondiente.
+2. Si el pago directo se interrumpe, revisa **Salidas bancarias → Verificar sin cobrar**. Los intentos en espera sobreviven a reinicios. El servicio solo consulta el estado, con intervalos crecientes de cinco minutos a una hora. La falta de respuesta nunca prueba que el cargo fracasó.
+3. Después de 15 minutos aparece **Requiere revisión**. Solo gerencia puede desbloquear un intento de tarjeta después de verificar con el emisor que no hubo cargo, dejar constancia y pasar la consulta final. Si persiste la incertidumbre mantén el bloqueo.
+4. Comprueba la hora de la última revisión y la última consulta correcta. Tras una caída se vuelven a consultar hasta siete días de salidas. Una interrupción mayor requiere revisar el extracto del período restante.
+
+**Operación técnica.** El Worker en `workers/conciliacion` se ejecuta por Cron y usa un secreto independiente `CONCILIACION_CRON_SECRET` compartido únicamente con Render. Solo puede invocar POST /api/conciliacion/revisar. En Render, `CONCILIACION_CUENTA_MP` identifica la cuenta pagadora autorizada al inicio. No se copian las credenciales de Mercado Pago al Worker. Para desplegar desde esa carpeta usa Wrangler con el secreto como binding y mantén desactivadas las URL públicas.
 
 **Vía alternativa para avisos del banco**
 

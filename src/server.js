@@ -47,6 +47,7 @@ app.use('/uploads', autenticado, express.static(path.join(__dirname, '..', 'uplo
 // Montar Rutas de API
 const mpRoutes = require('./routes/mercadopago');
 const conciliacion = require('./routes/conciliacion');
+app.post('/api/conciliacion/revisar',conciliacion.tarea);
 app.post('/api/conciliacion/webhook',conciliacion.webhook);
 app.use('/api/conciliacion',autenticado,conciliacion);
 app.post('/api/mp/webhook', mpRoutes.webhookHandler);

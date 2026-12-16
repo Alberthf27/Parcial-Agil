@@ -268,6 +268,9 @@ router.delete('/tarjeta-guardada', async (req, res, next) => {
 });
 
 async function finalizarPagoAprobado({ item, pago, referencia, creds, req }) {
+    if(item.espera_pago?.tipo==='tarjeta') {
+        exigir(item.espera_pago.comercio===(creds.comercio?.id||'prueba'),'La cuenta receptora ha cambiado.',409);
+    }
     const id = item.id;
     const monto = Number(item.monto);
     exigir(pago.externalReference === referencia &&
@@ -279,7 +282,8 @@ async function finalizarPagoAprobado({ item, pago, referencia, creds, req }) {
         ? await db.obtenerProveedor(item.proveedor_id)
         : await db.obtenerProveedorPorRuc(item.ruc_beneficiario);
 
-    const ahora = ahoraPeru();
+    const instante=Date.parse(pago.confirmacion.processed_at);
+    const ahora = Number.isFinite(instante) ? new Date(instante-5*3600000).toISOString().slice(0,16) : ahoraPeru();
     const codigo = `MP-${String(pago.paymentId).slice(-12)}`;
     const conf = pago.confirmacion;
     const tipoLabel = conf.payment_type_id === 'debit_card' ? 'Débito' : 'Crédito';
@@ -379,6 +383,7 @@ router.post('/pagar', async (req, res, next) => {
             const item = (await db.query('SELECT * FROM obligaciones WHERE id = $1', [id])).rows[0];
             exigir(item, 'Obligación no encontrada.', 404);
             exigir(item.estado === 'pendiente', 'Esta deuda ya no está pendiente.', 409);
+            exigir(!item.espera_pago,'Confirmación pendiente. Revisa Salidas bancarias antes de volver a pagar.',409);
 
             const revision = body.revision;
             if (revision !== undefined && revision !== null) {
@@ -395,9 +400,11 @@ router.post('/pagar', async (req, res, next) => {
                 referencia
             });
 
-            // 2. La clave de idempotencia de la orden distingue cada token.
-            if (!pago) {
-                pago = await mp.pagarOrden({
+            // La reserva en BD protege incluso si el servidor reinicia entre la orden y el PDF.
+            const espera={tipo:'tarjeta',inicio:Date.now(),referencia,comercio:creds.comercio?.id||'prueba',consultas:0};
+            exigir(await db.cambiarEspera(id,item.revision??0,null,espera),'Otra operación cambió esta deuda. Revisa Salidas bancarias.',409);
+            try {
+                if (!pago) pago = await mp.pagarOrden({
                     accessToken: creds.accessToken,
                     referencia,
                     monto,
@@ -412,9 +419,14 @@ router.post('/pagar', async (req, res, next) => {
                     payerDocNumber: body.payerDocNumber,
                     lastFour: usarGuardada ? tarjetaGuardada.lastFour : body.lastFour
                 });
+                return await finalizarPagoAprobado({ item, pago, referencia, creds, req });
+            } catch(error) {
+                if(!pago && [400,402].includes(error.estadoHttp)) {
+                    await db.cambiarEspera(id,item.revision??0,espera,null);
+                    throw error;
+                }
+                exigir(false,'Confirmación pendiente. No vuelvas a pagar. Consulta Salidas bancarias para verificar sin generar otro cargo.',409);
             }
-
-            return await finalizarPagoAprobado({ item, pago, referencia, creds, req });
         });
 
         res.json(resultado);
@@ -470,5 +482,24 @@ router.use((err, req, res, next) => {
     });
 });
 
+// Recuperación exclusivamente de lectura en la pasarela. Nunca reenvía una orden.
+async function verificarEspera(id,req) {
+    return exclusivo(id,async()=>{
+        const item=(await db.query('SELECT * FROM obligaciones WHERE id = $1',[id])).rows[0];
+        if(!item || item.estado!=='pendiente' || item.espera_pago?.tipo!=='tarjeta') return false;
+        const espera=item.espera_pago;
+        const creds=await leerCredsActivas();
+        exigir(creds && espera.comercio===(creds.comercio?.id||'prueba'),'Revisa la cuenta receptora configurada.',409);
+        const referencia=espera.referencia;
+        const pago=await mp.buscarPagoAprobadoPorReferencia({accessToken:creds.accessToken,referencia});
+        if(pago) {
+            await finalizarPagoAprobado({item,pago,referencia,creds,req});
+            return true;
+        }
+        await db.cambiarEspera(id,item.revision??0,espera,{...espera,consultas:espera.consultas+1,ultima:Date.now()});
+        return false;
+    });
+}
+router.verificarEspera = verificarEspera;
 router.webhookHandler = webhookHandler;
 module.exports = router;

@@ -77,11 +77,56 @@ window.Conciliacion=(()=>{
             el('json').showModal();
         });
     }
+    const hora=ms=>new Date(ms).toLocaleString('es-PE',{timeZone:'America/Lima'});
+    function esperas(deudas,servicio){
+        el('auto').disabled=!servicio.configurado;
+        el('auto').checked=servicio.activa;
+        const alerta=servicio.fallos || (servicio.ultima && Date.now()-servicio.ultima>900000);
+        el('servicio').textContent=!servicio.configurado?'Servicio programado sin configurar.':
+            !servicio.ultima?'Esperando la primera revisión programada.':
+            (alerta?'Revisión incompleta o atrasada. Usa Actualizar o Sincronizar. ':'')+
+            'Última revisión del servidor (Lima) · '+hora(servicio.ultima)+
+            (servicio.ultimaSync?' · Última consulta de salidas correcta · '+hora(servicio.ultimaSync):'');
+        el('servicio').classList.toggle('text-red-700',!!alerta);
+        const panel=el('esperas');
+        panel.replaceChildren();
+        for(const o of deudas.filter(x=>x.espera_pago)){
+            const e=o.espera_pago;
+            const tarjeta=e.tipo==='tarjeta';
+            const vencida=Date.now()-e.inicio>=900000;
+            const div=nodo(panel,'div','','rounded-lg p-3 bg-amber-50 border border-amber-200 text-amber-950 text-sm');
+            nodo(div,'strong',(vencida?'Requiere revisión':'Esperando confirmación')+' · #'+o.id+' · '+o.beneficiario+' · S/ '+Number(o.monto).toFixed(2));
+            nodo(div,'p',hora(e.inicio)+' · '+(tarjeta?'Tarjeta · '+e.referencia:'Pago externo')+
+                ' · No pagues de nuevo. '+(tarjeta?'Revisa el cargo con Mercado Pago.':'Vincula una salida o adjunta el comprobante del pago efectuado.'),'text-xs my-2');
+            const boton=(texto,fn)=>{nodo(div,'button',texto,'border rounded bg-white p-2 text-xs mr-2 font-semibold').onclick=accion(fn);};
+            if(tarjeta) boton('Verificar sin cobrar',async()=>{
+                const r=await api('esperas/'+o.id,{accion:'verificar'});
+                await cargar(r.mensaje);
+            });
+            else boton('Adjuntar voucher',async()=>{
+                window.switchAppModule('asistente');
+                const modulo=window.AsistenteModule;
+                const actual=await api('salidas');
+                const deuda=actual.pendientes.find(d=>d.id===o.id && d.espera_pago?.inicio===e.inicio);
+                if(!deuda){window.Toast.error('La deuda cambió. Actualiza la bandeja.');return;}
+                modulo.obligaciones=modulo.obligaciones.filter(d=>d.id!==o.id);
+                modulo.obligaciones.push({...deuda,monto:Number(deuda.monto)});
+                modulo.abrirModalPagar(o.id);
+            });
+            if(gerente && (!tarjeta||vencida)) boton('Confirmé que no hubo cargo',async()=>{
+                const motivo=prompt('Solo si el banco confirmó que no se debitó el pago. Indica cómo lo verificaste (mínimo 8 caracteres).');
+                if(!motivo || !confirm('¿Liberar la deuda para volver a pagar? Si hay un cargo pendiente podrías pagar dos veces.')) return;
+                const r=await api('esperas/'+o.id,{accion:'liberar',motivo,inicio:e.inicio});
+                await cargar(r.mensaje);
+            });
+        }
+    }
     async function cargar(mensaje=''){
         aviso('Actualizando…');
         try{
             const [config,datos]=await Promise.all([api('config'),api('salidas?estado='+encodeURIComponent(el('filtro').value))]);
             gerente=!!config.webhookSecret;
+            esperas(datos.pendientes,config.servicio);
             el('gerencia').classList.toggle('hidden',!gerente);
             el('url').value=config.webhookUrl;
             el('secreto').value=config.webhookSecret||'';
@@ -107,18 +152,26 @@ window.Conciliacion=(()=>{
         if(confirm('¿Importar egresos de las últimas 24 horas? Una coincidencia única marcará la deuda como pagada.')) await sincronizar();
     });
     el('auto').onchange=accion(async()=>{
-        if(!el('auto').checked) return;
-        if(!confirm('¿Sincronizar y conciliar cada minuto mientras esta pantalla esté abierta?')){
-            el('auto').checked=false;
+        const activa=el('auto').checked;
+        if(!confirm(activa?'¿Consultar y conciliar salidas incluso con el navegador cerrado?':'¿Pausar la importación de salidas? Se seguirán verificando los cargos de tarjeta en espera.')){
+            el('auto').checked=!activa;
             return;
         }
-        await sincronizar();
+        try {
+            await api('automatica',{activa});
+            await cargar(activa?'Sincronización activada en el servidor.':'Sincronización de salidas pausada.');
+        } catch(e){el('auto').checked=!activa;throw e;}
     });
-    setInterval(async()=>{
-        if(!gerente || !el('auto').checked || el('sync').disabled || document.hidden ||
-            document.getElementById('module-salidas').classList.contains('hidden')) return;
-        try{await sincronizar();}catch(e){aviso(e.message);}
-    },60000);
+    el('esperar').onclick=async()=>{
+        if(!confirm('¿Ya hiciste el pago por otro medio? Se bloqueará otro cobro hasta comprobar la salida.')) return;
+        const id=document.getElementById('pagar-id').value;
+        const revision=Number(document.getElementById('form-pagar-obligacion').dataset.revision);
+        try{
+            await api('esperas/'+id,{accion:'esperar',revision});
+            document.getElementById('modal-pagar-obligacion').classList.add('hidden');
+            window.switchAppModule('salidas');
+        }catch(e){window.Toast.error(e.message);}
+    };
     el('mostrar').onclick=()=>{
         const ver=el('secreto').type==='password';
         el('secreto').type=ver?'text':'password';
