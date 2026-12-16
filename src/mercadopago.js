@@ -227,7 +227,9 @@ async function pagarOrden({
     payerDocType,
     payerDocNumber,
     lastFour,
-    deviceSessionId
+    deviceSessionId,
+    descripcion,
+    beneficiario
 }, fetchImpl) {
     exigir(accessToken, 'Faltan credenciales de Mercado Pago en el servidor.', 503);
     exigir(medio === 'tarjeta', 'El pago directo a proveedores admite únicamente tarjeta (crédito o débito).');
@@ -255,12 +257,25 @@ async function pagarOrden({
         installments: Math.max(1, parseInt(installments, 10) || 1)
     };
 
+    const tituloItem = String(descripcion || beneficiario || 'Pago a proveedor').trim().slice(0, 120);
+    const descOrden = String(
+        [beneficiario, descripcion].filter(Boolean).join(' - ') || 'Pago de obligación corporativa'
+    ).trim().slice(0, 200);
+
     const body = {
         type: 'online',
         processing_mode: 'automatic',
         external_reference: referencia,
+        description: descOrden,
         total_amount: total,
         payer,
+        items: [{
+            title: tituloItem,
+            description: descOrden,
+            quantity: 1,
+            unit_price: total,
+            category_id: 'services'
+        }],
         transactions: {
             payments: [{
                 amount: total,

@@ -542,7 +542,9 @@ router.post('/pagar', async (req, res, next) => {
                     payerDocType: usarGuardada ? (tarjetaGuardada.payerDocType || 'DNI') : body.payerDocType,
                     payerDocNumber: usarGuardada ? (tarjetaGuardada.payerDocNumber || undefined) : body.payerDocNumber,
                     lastFour: usarGuardada ? tarjetaGuardada.lastFour : body.lastFour,
-                    deviceSessionId: body.deviceSessionId
+                    deviceSessionId: body.deviceSessionId,
+                    descripcion: item.descripcion,
+                    beneficiario: item.beneficiario
                 });
                 return await finalizarPagoAprobado({ item, pago, referencia, creds, req });
             } catch(error) {
