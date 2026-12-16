@@ -108,7 +108,7 @@ router.put('/smtp',admin,ruta(async(req,res)=>{
 router.get('/anual',admin,ruta(async(req,res)=>{
     res.json({meses:reportes.anual(await reportes.deudas()),correo:await reportes.smtpListoAsync()});
 }));
-router.get('/mensual',admin,ruta(async(req,res)=>{
+router.get('/mensual',ruta(async(req,res)=>{
     const pdf = await reportes.mensual(req.query.mes);
     res.type('application/pdf').set('Content-Disposition','inline; filename="deudas-'+req.query.mes+'.pdf"').send(pdf);
 }));

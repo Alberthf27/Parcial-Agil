@@ -281,7 +281,8 @@ test('Deudas visibles, periodo explícito, permisos y PDF', async () => {
     assert((await listar('obligaciones?vista=periodo')).some(o=>o.fecha_vencimiento===siguiente));
     assert.equal((await listar('obligaciones?estado=pagado')).length,0);
     assert.equal((await api('obligaciones?vista=invalida')).status,400);
-    for (const ruta of ['deudas/anual','deudas/mensual?mes='+mes]) assert.equal((await api(ruta)).status,403);
+    assert.equal((await api('deudas/anual')).status,403);
+    assert.equal((await api('deudas/mensual?mes='+mes)).status,200);
     const {meses} = await (await api('deudas/anual',null,gerente)).json();
     assert.equal(meses.length,12);
     assert.equal(meses.at(-1).mes,mes);

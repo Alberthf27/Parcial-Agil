@@ -105,6 +105,16 @@ window.AsistenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
+        const btnReporteMensual = document.getElementById('btn-reporte-mensual-asistente');
+        if (btnReporteMensual) {
+            btnReporteMensual.onclick = () => {
+                const ahoraLima = new Date(Date.now() - 5 * 3600000);
+                const anio = document.getElementById('filtro-anio-asistente')?.value || String(ahoraLima.getUTCFullYear());
+                const mesVal = document.getElementById('filtro-mes-asistente')?.value || String(ahoraLima.getUTCMonth() + 1);
+                const mes = String(mesVal).padStart(2, '0');
+                window.open(`/api/deudas/mensual?mes=${encodeURIComponent(`${anio}-${mes}`)}`, '_blank', 'noopener');
+            };
+        }
         const buscador = document.getElementById('buscador-asistente');
         // Evitar que el navegador convierta un dato pegado en otro número válido.
         for (const id of ['crear-ruc','editar-ruc','pagar-nro-operacion']) {
