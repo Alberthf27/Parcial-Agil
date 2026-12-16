@@ -135,7 +135,7 @@ function renderAppView() {
 
     const titles = {
         salidas: 'Salidas Bancarias (Conciliación)',
-        asistente: 'Control de Obligaciones y Pagos',
+        asistente: 'Control de Obligaciones y Deudas',
         pagados: 'Historial de Pagos Realizados',
         gerente: 'Panel de deudas y reportes',
         proveedores: 'Catálogo de Proveedores',

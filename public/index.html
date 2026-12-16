@@ -141,7 +141,6 @@
                     <button id="medios-demo" class="hidden w-full text-left rounded-md px-3 py-2 text-sm text-amber-300 hover:bg-slate-800">Medios de prueba</button>
                     <div class="pt-2 mt-2 border-t border-slate-800 space-y-1">
                         <button id="activar-avisos" class="w-full text-left rounded-md px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800">Activar avisos del dispositivo</button>
-                        <button id="probar-avisos" type="button" class="hidden w-full text-left rounded-md px-3 py-1.5 text-xs text-blue-300 hover:bg-slate-800">Probar notificación</button>
                         <p id="estado-avisos" role="status" class="px-3 text-[11px] text-slate-400"></p>
                         <p id="modo-demo" class="hidden px-3 py-1 text-xs text-amber-200">Simulación local · Sin dinero real</p>
                     </div>
@@ -278,8 +277,8 @@
 
                                 <!-- Modo de Filtro Temporal -->
                                 <select id="filtro-modo-asistente" title="Criterio del filtro por mes y año" class="px-2 py-1.5 rounded bg-blue-50 border border-blue-300 text-xs text-blue-900 font-semibold">
-                                    <option value="actual" selected>Corte: pendientes hasta el mes</option>
-                                    <option value="futuras">Programadas futuras (meses sig.)</option>
+                                    <option value="actual" selected>Pendientes</option>
+                                    <option value="futuras">Programadas (Recurrentes)</option>
                                     <option value="periodo">Solo vencen en ese mes</option>
                                     <option value="emision">Por fecha de emisión</option>
                                 </select>
@@ -332,26 +331,25 @@
                                     <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                                 </button>
 
-                                <button type="button" id="btn-reporte-mensual-asistente"
-                                    class="border border-slate-400 bg-white hover:bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-                                    title="Ver reporte mensual PDF con deudas pagadas y pendientes">
-                                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-rose-600"></i>
-                                    <span>Reporte mensual PDF</span>
-                                </button>
-
-                                <button type="button" id="btn-open-modal-importar"
-                                    class="border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-                                    title="Importar masivamente desde Excel, CSV o cuadro de doble entrada">
-                                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
-                                    <span>Importar Excel</span>
-                                </button>
-
-                                <!-- Botón Primario: Nuevo -->
-                                <button type="button" id="btn-open-modal-crear"
-                                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap">
-                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                                    <span>Nuevo</span>
-                                </button>
+                                <!-- Split Button Primario: Nuevo + menú desplegable (Importar Excel) -->
+                                <div class="relative inline-flex rounded shadow-xs" id="split-nuevo-wrap">
+                                    <button type="button" id="btn-open-modal-crear"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-3 py-1.5 rounded-l text-xs transition-subtle flex items-center gap-1.5 whitespace-nowrap">
+                                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                        <span>Nuevo</span>
+                                    </button>
+                                    <button type="button" id="btn-nuevo-menu-toggle" aria-haspopup="true" aria-expanded="false" title="Más opciones"
+                                        class="bg-blue-600 hover:bg-blue-700 text-white px-2 py-1.5 rounded-r border-l border-blue-500 transition-subtle flex items-center justify-center">
+                                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <div id="menu-nuevo-opciones" class="hidden absolute right-0 top-full mt-1 w-48 rounded-md bg-white border border-slate-300 shadow-lg py-1 z-30">
+                                        <button type="button" id="btn-open-modal-importar"
+                                            class="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2">
+                                            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-700"></i>
+                                            <span>Importar desde Excel / CSV</span>
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -632,8 +630,14 @@
                                     Todos los meses
                                 </button>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <span id="resumen-pagados" class="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1">0 pagos · S/ 0.00</span>
+                                <button type="button" id="btn-reporte-mensual-asistente"
+                                    class="border border-slate-400 bg-white hover:bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                                    title="Abrir reporte mensual PDF">
+                                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-rose-600"></i>
+                                    <span>Reporte mensual PDF</span>
+                                </button>
                                 <button type="button" id="btn-refresh-pagados" class="p-1.5 rounded border border-slate-400 bg-white hover:bg-slate-100 text-slate-700" title="Actualizar historial">
                                     <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                                 </button>

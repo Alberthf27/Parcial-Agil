@@ -111,6 +111,12 @@ router.delete('/usuarios/:id', ruta(async (req, res) => {
     }
 
     await db.query('DELETE FROM usuarios WHERE id = $1', [id]);
+    const subs = await db.preferencias('push:');
+    for (const [clave, sub] of Object.entries(subs)) {
+        if (sub && Number(sub.usuarioId) === id) {
+            await db.guardar(clave, null);
+        }
+    }
     await auditoria.registrar(req, 'usuario.eliminado', `Usuario @${actual.username} (${actual.rol}) eliminado`);
     res.json({ ok: true });
 }));

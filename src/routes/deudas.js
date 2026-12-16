@@ -13,8 +13,11 @@ router.get('/clave',ruta(async(req,res)=>res.json({clave:(await avisos.vapid()).
 router.post('/dispositivo',ruta(async(req,res)=>{
     const sub = req.body.suscripcion;
     exigir(typeof req.body.activo==='boolean','Indica si deseas activar los avisos.');
+    if (!req.body.activo) {
+        exigir(req.session.usuario?.rol==='gerente','Solo el gerente puede desactivar las notificaciones del dispositivo.',403);
+    }
     const clave = avisos.claveDispositivo(sub);
-    await db.guardar(clave,req.body.activo ? {endpoint:sub.endpoint,keys:sub.keys} : null);
+    await db.guardar(clave,req.body.activo ? {endpoint:sub.endpoint,keys:sub.keys,usuarioId:req.session.usuario?.id||null} : null);
     if (req.body.activo) avisos.revisar().catch(()=>console.warn('No se pudo revisar vencimientos.'));
     res.json({ok:true});
 }));

@@ -351,7 +351,8 @@ test('Una entrega por dispositivo y día y un PDF por mes con transportes de pru
         assert.equal(entregas.length,4);
         await avisos.revisar(enviarPush);
         assert.equal(entregas.length,4);
-        assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,200);
+        assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub})).status,403);
+        assert.equal((await api('deudas/dispositivo',{activo:false,suscripcion:sub},gerente)).status,200);
         assert.deepEqual(await db.preferencias('push:'),{});
     } finally {
         await db.guardar('smtp:config',null);

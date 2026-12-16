@@ -109,11 +109,31 @@ window.AsistenteModule = {
         if (btnReporteMensual) {
             btnReporteMensual.onclick = () => {
                 const ahoraLima = new Date(Date.now() - 5 * 3600000);
-                const anio = document.getElementById('filtro-anio-asistente')?.value || String(ahoraLima.getUTCFullYear());
-                const mesVal = document.getElementById('filtro-mes-asistente')?.value || String(ahoraLima.getUTCMonth() + 1);
-                const mes = String(mesVal).padStart(2, '0');
-                window.open(`/api/deudas/mensual?mes=${encodeURIComponent(`${anio}-${mes}`)}`, '_blank', 'noopener');
+                const mesPagados = document.getElementById('filtro-mes-pagados')?.value;
+                const periodo = mesPagados && /^\d{4}-\d{2}$/.test(mesPagados)
+                    ? mesPagados
+                    : `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
+                window.open(`/api/deudas/mensual?mes=${encodeURIComponent(periodo)}`, '_blank', 'noopener');
             };
+        }
+        const btnMenuToggle = document.getElementById('btn-nuevo-menu-toggle');
+        const menuNuevo = document.getElementById('menu-nuevo-opciones');
+        if (btnMenuToggle && menuNuevo) {
+            btnMenuToggle.onclick = (e) => {
+                e.stopPropagation();
+                const abierto = !menuNuevo.classList.toggle('hidden');
+                btnMenuToggle.setAttribute('aria-expanded', String(abierto));
+            };
+            document.addEventListener('click', (e) => {
+                if (!menuNuevo.classList.contains('hidden') && !e.target.closest('#split-nuevo-wrap')) {
+                    menuNuevo.classList.add('hidden');
+                    btnMenuToggle.setAttribute('aria-expanded', 'false');
+                }
+            });
+            document.getElementById('btn-open-modal-importar')?.addEventListener('click', () => {
+                menuNuevo.classList.add('hidden');
+                btnMenuToggle.setAttribute('aria-expanded', 'false');
+            });
         }
         const buscador = document.getElementById('buscador-asistente');
         // Evitar que el navegador convierta un dato pegado en otro número válido.
@@ -184,15 +204,14 @@ window.AsistenteModule = {
         if (btnRefresh) {
             btnRefresh.onclick = async () => {
                 btnRefresh.disabled = true;
-                const icon = btnRefresh.querySelector('svg, i');
-                if (icon) icon.classList.add('animate-spin');
+                btnRefresh.querySelectorAll('svg, i').forEach(el => el.classList.add('animate-spin'));
                 try {
                     configurarPeriodo(filtroAnio, filtroMes, filtroEst.value === 'pagado');
                     AsistenteModule.paginaActual = 1;
                     await AsistenteModule.cargarObligaciones();
                     window.Toast?.info('Obligaciones actualizadas.');
                 } finally {
-                    if (icon) icon.classList.remove('animate-spin');
+                    btnRefresh.querySelectorAll('svg, i').forEach(el => el.classList.remove('animate-spin'));
                     btnRefresh.disabled = false;
                 }
             };
