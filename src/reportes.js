@@ -68,7 +68,7 @@ function anual(filas, actual = ahoraPeru().slice(0,7)) {
     });
 }
 
-function generarPDF(titulo, bloques) {
+function generarPDF(titulo, bloques, extras = null) {
     return new Promise((resolve, reject) => {
         const doc = new PDF({ size: 'A4', margin: 40, info: { Title: titulo, Author: 'CashFlow Guard' } });
         const partes = [];
@@ -95,7 +95,7 @@ function generarPDF(titulo, bloques) {
             doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#ecfdf5')
                 .text(badgeTxt, pageW - 148, 43, { width: 108, align: 'center' });
             doc.restore();
-            doc.y = 110;
+            doc.y = 108;
         };
 
         const dibujarPie = () => {
@@ -114,6 +114,94 @@ function generarPDF(titulo, bloques) {
         });
 
         dibujarCabecera();
+
+        // Resumen ejecutivo + gráficos vectoriales (solo para Reporte Mensual)
+        if (extras?.kpis?.length) {
+            const gap = 8;
+            const cardW = (contentW - gap * (extras.kpis.length - 1)) / extras.kpis.length;
+            const y0 = doc.y;
+            extras.kpis.forEach((k, i) => {
+                const x = left + i * (cardW + gap);
+                doc.save();
+                doc.roundedRect(x, y0, cardW, 48, 5).fill(k.bg || '#f8fafc');
+                doc.roundedRect(x, y0, cardW, 48, 5).lineWidth(0.7).strokeColor(k.border || '#cbd5e1').stroke();
+                doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#475569')
+                    .text(k.label.toUpperCase(), x + 7, y0 + 8, { width: cardW - 14, lineBreak: false });
+                doc.font('Helvetica-Bold').fontSize(12).fillColor(k.color || '#0f172a')
+                    .text(k.valor, x + 7, y0 + 21, { width: cardW - 14, lineBreak: false });
+                if (k.sub) {
+                    doc.font('Helvetica').fontSize(7).fillColor('#64748b')
+                        .text(k.sub, x + 7, y0 + 36, { width: cardW - 14, lineBreak: false });
+                }
+                doc.restore();
+            });
+            doc.y = y0 + 60;
+        }
+
+        if (extras?.serie6m?.length) {
+            const chartTop = doc.y;
+            const chartH = 128;
+            doc.save();
+            doc.roundedRect(left, chartTop, contentW, chartH, 5).fill('#f8fafc');
+            doc.roundedRect(left, chartTop, contentW, chartH, 5).lineWidth(0.6).strokeColor('#cbd5e1').stroke();
+            doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a')
+                .text('Evolución de los últimos 6 meses (Pagado vs. Pendiente / Mora)', left + 10, chartTop + 8);
+            // Leyenda
+            const legY = chartTop + 9;
+            doc.rect(left + contentW - 175, legY + 1, 8, 8).fill('#059669');
+            doc.font('Helvetica').fontSize(7.5).fillColor('#334155').text('Pagado', left + contentW - 164, legY);
+            doc.rect(left + contentW - 118, legY + 1, 8, 8).fill('#2563eb');
+            doc.text('Pendiente', left + contentW - 107, legY);
+            doc.rect(left + contentW - 56, legY + 1, 8, 8).fill('#dc2626');
+            doc.text('Mora', left + contentW - 45, legY);
+
+            const maxVal = Math.max(1, ...extras.serie6m.map(m => m.total));
+            const baseLineY = chartTop + chartH - 22;
+            const maxBarH = 66;
+            const slotW = (contentW - 24) / extras.serie6m.length;
+            doc.moveTo(left + 12, baseLineY).lineTo(left + contentW - 12, baseLineY).lineWidth(0.5).strokeColor('#cbd5e1').stroke();
+
+            extras.serie6m.forEach((m, i) => {
+                const cx = left + 12 + i * slotW;
+                const barW = Math.min(34, slotW - 18);
+                const bx = cx + (slotW - barW) / 2;
+                const totalH = m.total > 0 ? Math.max(4, Math.round((m.total / maxVal) * maxBarH)) : 0;
+                const pendH = m.saldo > 0 ? Math.max(2, Math.round((m.saldo / Math.max(0.01, m.total)) * totalH)) : 0;
+                const pagH = Math.max(0, totalH - pendH);
+                if (pagH > 0) doc.rect(bx, baseLineY - pagH, barW, pagH).fill('#059669');
+                if (pendH > 0) doc.rect(bx, baseLineY - pagH - pendH, barW, pendH).fill(m.enMoraCount > 0 ? '#dc2626' : '#2563eb');
+                doc.font('Helvetica-Bold').fontSize(7).fillColor(m.enMoraCount > 0 ? '#b91c1c' : '#334155')
+                    .text(m.total.toFixed(0), cx, baseLineY - totalH - 11, { width: slotW, align: 'center', lineBreak: false });
+                doc.font('Helvetica').fontSize(7.5).fillColor('#475569')
+                    .text(m.mes, cx, baseLineY + 5, { width: slotW, align: 'center', lineBreak: false });
+            });
+            doc.restore();
+            doc.y = chartTop + chartH + 10;
+        }
+
+        if (extras?.categorias?.length) {
+            const catTop = doc.y;
+            const catH = 26 + extras.categorias.length * 18 + 8;
+            doc.save();
+            doc.roundedRect(left, catTop, contentW, catH, 5).fill('#ffffff');
+            doc.roundedRect(left, catTop, contentW, catH, 5).lineWidth(0.6).strokeColor('#cbd5e1').stroke();
+            doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#0f172a')
+                .text('Distribución del periodo por categoría', left + 10, catTop + 8);
+            const maxCat = Math.max(1, ...extras.categorias.map(c => c.total));
+            const totalCat = Math.max(1, extras.categorias.reduce((s, c) => s + c.total, 0));
+            extras.categorias.forEach((c, i) => {
+                const ry = catTop + 26 + i * 18;
+                const pct = Math.round((c.total / totalCat) * 100);
+                const bw = Math.max(4, Math.round((c.total / maxCat) * (contentW - 230)));
+                doc.font('Helvetica-Bold').fontSize(8).fillColor('#334155').text(c.nombre, left + 10, ry + 2, { width: 115, lineBreak: false });
+                doc.roundedRect(left + 128, ry + 2, contentW - 230, 9, 2).fill('#e2e8f0');
+                doc.roundedRect(left + 128, ry + 2, bw, 9, 2).fill(c.color || '#2563eb');
+                doc.font('Helvetica').fontSize(8).fillColor('#0f172a')
+                    .text(`${soles(c.total)} (${pct}%)`, left + contentW - 96, ry + 2, { width: 86, align: 'right', lineBreak: false });
+            });
+            doc.restore();
+            doc.y = catTop + catH + 12;
+        }
 
         for (const bloque of bloques) {
             if (doc.y > 700) {
@@ -168,21 +256,63 @@ async function mensual(mes) {
     exigir(typeof mes==='string' && /^20(2\d|3[0-5])-(0[1-9]|1[0-2])$/.test(mes) &&
         mes <= ahoraPeru().slice(0,7),'Periodo inválido o futuro.');
     const filas = await deudas();
+    const hoy = ahoraPeru().slice(0, 10);
+    const hoyMs = Date.parse(hoy + 'T00:00:00Z');
     const vencen = filas.filter(o=>o.fecha_vencimiento.startsWith(mes));
     const pagos = filas.filter(o=>o.estado==='pagado' && o.fecha_pago?.startsWith(mes))
         .sort((a,b)=>a.fecha_pago.localeCompare(b.fecha_pago));
+    const acumuladoImpago = filas.filter(o => o.estado === 'pendiente' && o.fecha_vencimiento.slice(0, 7) <= mes);
+    const vencidasEnMora = acumuladoImpago
+        .map(o => {
+            const vtoMs = Date.parse(o.fecha_vencimiento + 'T00:00:00Z');
+            const diasMora = (Number.isFinite(vtoMs) && vtoMs < hoyMs) ? Math.floor((hoyMs - vtoMs) / 86400000) : 0;
+            const montoCents = Math.round(Number(o.monto) * 100);
+            const moraCents = diasMora > 0 ? Math.round(montoCents * 0.0003 * diasMora) : 0;
+            return { ...o, diasMora, moraCents };
+        })
+        .filter(o => o.diasMora > 0);
+    const totalMoraCents = vencidasEnMora.reduce((acc, o) => acc + o.moraCents, 0);
+    const serieAnual = anual(filas, mes);
+    const serie6m = serieAnual.slice(-6);
+    const mapaCat = {
+        proveedores: { nombre: 'Proveedores', color: '#2563eb', total: 0 },
+        servicio: { nombre: 'Servicios Básicos', color: '#059669', total: 0 },
+        impuesto: { nombre: 'Impuestos (SUNAT)', color: '#d97706', total: 0 },
+        prestamo: { nombre: 'Préstamos Bancarios', color: '#7c3aed', total: 0 }
+    };
+    for (const o of vencen) {
+        const key = mapaCat[o.categoria] ? o.categoria : 'proveedores';
+        mapaCat[key].total += Math.round(Number(o.monto) * 100);
+    }
+    const categorias = Object.values(mapaCat).filter(c => c.total > 0);
+    const totalMesCents = suma(vencen);
+    const pagadoMesCents = suma(pagos);
+    const acumuladoImpagoCents = suma(acumuladoImpago);
+    const kpis = [
+        { label: 'Total del periodo', valor: soles(totalMesCents), sub: `${vencen.length} obligación(es)`, bg: '#f8fafc', border: '#cbd5e1', color: '#0f172a' },
+        { label: 'Pagado en el mes', valor: soles(pagadoMesCents), sub: `${pagos.length} pago(s) liquidado(s)`, bg: '#ecfdf5', border: '#a7f3d0', color: '#065f46' },
+        { label: 'Acumulado impago', valor: soles(acumuladoImpagoCents), sub: `${acumuladoImpago.length} pendiente(s) hasta ${mes}`, bg: '#eff6ff', border: '#bfdbfe', color: '#1e40af' },
+        { label: 'Mora legal (0.03%/día)', valor: soles(totalMoraCents), sub: `${vencidasEnMora.length} vencida(s) · Art. 33 C.T.`, bg: totalMoraCents > 0 ? '#fff1f2' : '#f8fafc', border: totalMoraCents > 0 ? '#fecdd3' : '#cbd5e1', color: totalMoraCents > 0 ? '#be123c' : '#475569' }
+    ];
+
     const desglose = o => (o.detalles || []).map(d =>
         '    ' + d.descripcion + '   ·   ' + d.cantidad + ' x ' + soles(Math.round(d.precio*100)) +
         '   =   ' + soles(Documento.subtotal(d.cantidad,d.precio)));
     const detalle = o => [o.beneficiario, Documento.etiqueta(o), o.descripcion, soles(suma([o]))].filter(Boolean).join('  |  ');
     return generarPDF((process.env.PAGOS_DEMO === 'true' ? 'DEMO · ' : '') + 'Reporte mensual · ' + mes, [
-        {titulo:'Vencimientos del periodo   '+soles(suma(vencen)),lineas:vencen.length ?
+        {titulo:'Ley de Mora y Penalidades acumuladas (TIM 0.03% diario · Art. 33 C.T.)   +'+soles(totalMoraCents),lineas:vencidasEnMora.length ?
+            vencidasEnMora.map(o=>`${o.fecha_vencimiento} (${o.diasMora} días mora) · ${o.beneficiario} | ${o.descripcion} | Capital ${soles(suma([o]))} | Penalidad est. +${soles(o.moraCents)}`)
+            : ['Sin deudas vencidas en mora al cierre del periodo.']},
+        {titulo:'Vencimientos del periodo   '+soles(totalMesCents),lineas:vencen.length ?
             vencen.flatMap(o=>[o.fecha_vencimiento+' · '+o.estado.toUpperCase()+'   '+detalle(o), ...desglose(o)]) : ['Sin vencimientos.']},
-        {titulo:'Pagos registrados en el mes   '+soles(suma(pagos)),lineas:pagos.length ?
+        {titulo:'Pagos registrados en el mes   '+soles(pagadoMesCents),lineas:pagos.length ?
             pagos.flatMap(o=>[detalle(o)+'\n'+[o.fecha_pago,o.metodo_pago || 'Método sin registrar','Operación '+(o.nro_operacion || 'sin registrar')].join('  |  '),
                 ...(o.fecha_vencimiento.startsWith(mes) ? [] : desglose(o))]) : ['Sin pagos.']},
-        {titulo:'Criterio del informe',lineas:['Estado al '+ahoraPeru().slice(0,10)+' (Lima). Los pagos pueden corresponder a deudas de otros meses. Los totales de ambas secciones no se suman.']}
-    ]);
+        {titulo:'Criterio del informe y marco de mora',lineas:[
+            'Corte: '+hoy+' (Lima). Acumulado impago incluye obligaciones del periodo y meses anteriores no liquidadas.',
+            'Base legal referencial: Interés moratorio de 0.03% diario (0.9% mensual, TIM SUNAT / Art. 33 Código Tributario) sobre capital vencido sin alterar el comprobante original.'
+        ]}
+    ], { kpis, serie6m, categorias });
 }
 
 function smtpEnv() {
