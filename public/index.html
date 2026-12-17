@@ -1413,7 +1413,7 @@
                         <input type="number" id="crear-monto" step="0.01" min="0.01" max="9999999999.99" required placeholder="0.00"
                             class="w-full px-2.5 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers font-bold">
                     </div>
-                    <div>
+                    <div class="hidden">
                         <label id="lbl-crear-emision" class="block text-[10px] font-bold uppercase text-slate-600 mb-1">Emisión</label>
                         <input type="date" id="crear-emision" required min="2020-01-01" max="2035-12-31"
                             class="w-full px-2 py-1.5 rounded bg-white border border-slate-300 text-xs text-slate-900 font-mono-numbers">
@@ -1752,7 +1752,7 @@
                         <input type="number" step="0.01" min="0.01" max="9999999999.99" id="editar-monto" required
                             class="w-full px-3 py-2 rounded bg-white border border-slate-300 text-xs font-mono font-bold text-slate-900 focus:border-blue-600 focus:outline-none">
                     </div>
-                    <div>
+                    <div class="hidden">
                         <label class="block text-xs font-semibold text-slate-500 mb-1">
                             F. Emisión <span class="text-[10px] text-slate-400 font-normal">(Fija)</span>
                         </label>
