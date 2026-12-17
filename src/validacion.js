@@ -269,8 +269,8 @@ function obligaciones(body, anterior) {
     exigir(decimal(monto) && Number(monto) > 0, 'Monto positivo obligatorio con máximo dos decimales.');
     const detalles = validarDetalles(body.detalles === undefined ? anterior?.detalles ?? [] : body.detalles, categoria, monto);
     const hoy = ahoraPeru().slice(0, 10);
-    exigir(fecha(emision) && fecha(vence) && emision <= hoy && vence >= emision,
-        'Revisa las fechas (2020 a 2035). La emisión no puede ser futura ni posterior al vencimiento.');
+    exigir(fecha(emision) && fecha(vence) && emision <= hoy,
+        'Revisa las fechas (2020 a 2035). La fecha de emisión no puede ser futura.');
     if (anterior) exigir(emision === anterior.fecha_emision, 'La fecha de emisión es inmutable.');
 
     const auto = body.generar_cuotas ?? false;

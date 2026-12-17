@@ -420,17 +420,9 @@ window.AsistenteModule = {
             };
         }
 
-        // Validación reactiva de fechas
+        // Validación reactiva de fechas (permite registrar deudas con vencimiento pasado respecto al registro)
         const validarFechasReactivo = () => {
             ocultarAvisoCrear();
-            const fEmis = inputEmision.value;
-            const fVenc = inputVencimiento.value;
-
-            if (fEmis && fVenc && !inputVencimiento.disabled && fVenc < fEmis) {
-                mostrarAvisoCrear('La fecha de vencimiento no puede ser anterior a la emisión.', 'error');
-                return false;
-            }
-
             return true;
         };
 
@@ -1078,7 +1070,12 @@ window.AsistenteModule = {
                 semaforoHtml = '<span class="status-pill status-anulado whitespace-nowrap" title="Obligación anulada"><i data-lucide="ban" class="w-3.5 h-3.5 shrink-0"></i><span>Anulado</span></span>';
             } else if (item.semaforo.codigo === 'vencido') {
                 const txt = acortarSemaforo(item.semaforo.etiqueta, 'Vencido');
-                semaforoHtml = `<span class="status-pill status-vencido whitespace-nowrap" title="${item.semaforo.detalle_tiempo || item.semaforo.etiqueta || txt}"><i data-lucide="alert-octagon" class="w-3.5 h-3.5 shrink-0"></i><span>${txt}</span></span>`;
+                const hoyMs = Date.parse(horaLima().slice(0, 10) + 'T00:00:00Z');
+                const vtoMs = Date.parse((item.fecha_vencimiento || '').slice(0, 10) + 'T00:00:00Z');
+                const diasMora = (Number.isFinite(vtoMs) && vtoMs < hoyMs) ? Math.floor((hoyMs - vtoMs) / 86400000) : 0;
+                const moraLegal = diasMora > 0 ? (Math.round(Math.round(Number(item.monto || 0) * 100) * 0.0003 * diasMora) / 100).toFixed(2) : null;
+                const moraHtml = moraLegal ? `<span class="block mt-0.5 text-[10px] font-mono font-semibold text-rose-700" title="Interés moratorio legal referencial 0.03%/día (Art. 33 C.T.)">+ S/ ${moraLegal} mora (${diasMora}d)</span>` : '';
+                semaforoHtml = `<div class="inline-flex flex-col items-start"><span class="status-pill status-vencido whitespace-nowrap" title="${item.semaforo.detalle_tiempo || item.semaforo.etiqueta || txt}"><i data-lucide="alert-octagon" class="w-3.5 h-3.5 shrink-0"></i><span>${txt}</span></span>${moraHtml}</div>`;
             } else if (item.semaforo.codigo === 'programado') {
                 semaforoHtml = '<span class="status-pill status-programado whitespace-nowrap"><i data-lucide="calendar" class="w-3.5 h-3.5 shrink-0"></i><span>Programado</span></span>';
             } else {
