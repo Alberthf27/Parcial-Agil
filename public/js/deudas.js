@@ -71,6 +71,75 @@ window.Deudas = (() => {
                 card.append(lbl, num);
                 resumen.append(card);
             }
+
+            // Segundo gráfico dinámico del mes seleccionado: Cumplimiento (Pagado/Pendiente/Mora) + Distribución por Categoría
+            const totalMes = Math.max(0.01, Number(item.total || 0));
+            const vencidoMes = Math.min(Number(item.saldo || 0), Number(item.vencido || 0));
+            const alDiaMes = Math.max(0, +(Number(item.saldo || 0) - vencidoMes).toFixed(2));
+            const pctPag = item.total > 0 ? Math.round((liquidado / totalMes) * 100) : 0;
+            const pctAlDia = item.total > 0 ? Math.round((alDiaMes / totalMes) * 100) : 0;
+            const pctMora = item.total > 0 ? Math.max(0, 100 - pctPag - pctAlDia) : 0;
+
+            const panelGraf = document.createElement('div');
+            panelGraf.className = 'col-span-full grid grid-cols-1 md:grid-cols-2 gap-3 pt-1';
+
+            // Sub-gráfico A: Barra segmentada de estado de cumplimiento del mes
+            const boxEstado = document.createElement('div');
+            boxEstado.className = 'rounded border border-slate-200 bg-white p-3 space-y-2';
+            boxEstado.innerHTML = `
+                <div class="flex items-center justify-between text-[11px]">
+                    <strong class="text-slate-800 uppercase tracking-wide">Estado financiero del mes (${item.mes})</strong>
+                    <span class="font-mono font-semibold text-emerald-700">${pctPag}% liquidado</span>
+                </div>
+                <div class="h-3.5 w-full rounded-full bg-slate-100 overflow-hidden flex border border-slate-200">
+                    ${pctPag > 0 ? `<div style="width:${pctPag}%" class="bg-emerald-600 h-full" title="Pagado: ${formatMoney(liquidado)} (${pctPag}%)"></div>` : ''}
+                    ${pctAlDia > 0 ? `<div style="width:${pctAlDia}%" class="bg-blue-600 h-full" title="Pendiente al día: ${formatMoney(alDiaMes)} (${pctAlDia}%)"></div>` : ''}
+                    ${pctMora > 0 ? `<div style="width:${pctMora}%" class="bg-rose-600 h-full" title="En mora: ${formatMoney(vencidoMes)} (${pctMora}%)"></div>` : ''}
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span>Pagado ${pctPag}%</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>Al día ${pctAlDia}%</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-600 inline-block"></span>En mora ${pctMora}%</span>
+                </div>
+            `;
+
+            // Sub-gráfico B: Barras horizontales por categoría del mes
+            const boxCat = document.createElement('div');
+            boxCat.className = 'rounded border border-slate-200 bg-white p-3 space-y-2';
+            const tituloCat = document.createElement('div');
+            tituloCat.className = 'text-[11px] font-bold text-slate-800 uppercase tracking-wide';
+            tituloCat.textContent = 'Distribución del mes por categoría';
+            boxCat.append(tituloCat);
+
+            const cats = Array.isArray(item.categorias) ? item.categorias : [];
+            if (!cats.length) {
+                const vac = document.createElement('p');
+                vac.className = 'text-[11px] text-slate-400';
+                vac.textContent = 'Sin movimientos en este mes.';
+                boxCat.append(vac);
+            } else {
+                const colores = { proveedores: 'bg-blue-600', servicio: 'bg-emerald-600', impuesto: 'bg-amber-500', prestamo: 'bg-violet-600' };
+                const maxCat = Math.max(0.01, ...cats.map(c => c.total));
+                for (const c of cats) {
+                    const pct = Math.round((c.total / totalMes) * 100);
+                    const w = Math.max(4, Math.round((c.total / maxCat) * 100));
+                    const fila = document.createElement('div');
+                    fila.className = 'space-y-0.5 text-[11px]';
+                    fila.innerHTML = `
+                        <div class="flex justify-between text-slate-700">
+                            <span class="font-medium">${c.nombre}</span>
+                            <span class="font-mono font-semibold">${formatMoney(c.total)} (${pct}%)</span>
+                        </div>
+                        <div class="h-2 w-full rounded bg-slate-100 overflow-hidden">
+                            <div class="h-full rounded ${colores[c.id] || 'bg-blue-600'}" style="width:${w}%"></div>
+                        </div>
+                    `;
+                    boxCat.append(fila);
+                }
+            }
+
+            panelGraf.append(boxEstado, boxCat);
+            resumen.append(panelGraf);
         }
 
         const lista = el('filas-detalle');

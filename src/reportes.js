@@ -56,6 +56,17 @@ function anual(filas, actual = ahoraPeru().slice(0,7)) {
                 moraLegal: moraCents / 100
             };
         });
+        const catTotales = { proveedores: 0, servicio: 0, impuesto: 0, prestamo: 0 };
+        for (const o of grupo) {
+            const c = Object.hasOwn(catTotales, o.categoria) ? o.categoria : 'proveedores';
+            catTotales[c] += Math.round(Number(o.monto) * 100);
+        }
+        const categorias = [
+            { id: 'proveedores', nombre: 'Proveedores', total: catTotales.proveedores / 100 },
+            { id: 'servicio', nombre: 'Servicios Básicos', total: catTotales.servicio / 100 },
+            { id: 'impuesto', nombre: 'Impuestos (SUNAT)', total: catTotales.impuesto / 100 },
+            { id: 'prestamo', nombre: 'Préstamos', total: catTotales.prestamo / 100 }
+        ].filter(c => c.total > 0);
         return {
             mes,
             total: suma(grupo)/100,
@@ -63,6 +74,7 @@ function anual(filas, actual = ahoraPeru().slice(0,7)) {
             enMoraCount,
             vencido: vencidoCents / 100,
             moraLegal: moraLegalCents / 100,
+            categorias,
             pendientes: pendientesDetalle
         };
     });
