@@ -86,8 +86,9 @@ ALTER TABLE obligaciones ADD CONSTRAINT identidad_comprobante_valida CHECK (
 CREATE UNIQUE INDEX IF NOT EXISTS documento_unico
     ON obligaciones (ruc_beneficiario, tipo_comprobante, serie, numero)
     WHERE estado <> 'anulado' AND serie IS NOT NULL;
+DROP INDEX IF EXISTS compromiso_sin_numero_unico;
 CREATE UNIQUE INDEX IF NOT EXISTS compromiso_sin_numero_unico
-    ON obligaciones (ruc_beneficiario, monto, fecha_vencimiento)
+    ON obligaciones (ruc_beneficiario, LOWER(TRIM(descripcion)), monto, fecha_vencimiento)
     WHERE estado <> 'anulado' AND serie IS NULL;
 DROP INDEX IF EXISTS compromiso_unico;
 

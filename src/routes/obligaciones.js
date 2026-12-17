@@ -442,7 +442,7 @@ router.use((error,req,res,next) => {
     if (error.code === '23505') {
         const mensajes = {
             documento_unico:'Ya existe un comprobante con el mismo RUC, tipo, serie y número. Revisa el registro original.',
-            compromiso_sin_numero_unico:'Ya existe una obligación con el mismo documento, importe y vencimiento.',
+            compromiso_sin_numero_unico:'Ya existe una obligación con el mismo documento, concepto, importe y vencimiento.',
             pago_operacion_unica:'El número de operación ya fue utilizado en otro pago.',
             comprobantes_huella_key:'El comprobante ya fue utilizado en otro pago.'
         };

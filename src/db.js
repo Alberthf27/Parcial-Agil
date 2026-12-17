@@ -277,7 +277,10 @@ function verificarDuplicado(items, fila) {
         if (fila.serie && fila.tipo_comprobante === o.tipo_comprobante &&
             fila.serie === o.serie && fila.numero === o.numero) conflicto('documento_unico');
         if (!fila.serie && !o.serie && Number(o.monto) === fila.monto &&
-            o.fecha_vencimiento === fila.fecha_vencimiento) conflicto('compromiso_sin_numero_unico');
+            o.fecha_vencimiento === fila.fecha_vencimiento &&
+            String(o.descripcion || '').trim().toLowerCase() === String(fila.descripcion || '').trim().toLowerCase()) {
+            conflicto('compromiso_sin_numero_unico');
+        }
     }
 }
 
