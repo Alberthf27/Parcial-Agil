@@ -105,31 +105,45 @@ window.AsistenteModule = {
         const filtroCat = document.getElementById('filtro-categoria-asistente');
         const filtroEst = document.getElementById('filtro-estado-asistente');
         const btnRefresh = document.getElementById('btn-refresh-asistente');
-        const obtenerPeriodoReporte = (usarFiltroObligaciones = false) => {
+        const mesActualLima = () => {
             const ahoraLima = new Date(Date.now() - 5 * 3600000);
-            let periodo = `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
+            return `${ahoraLima.getUTCFullYear()}-${String(ahoraLima.getUTCMonth() + 1).padStart(2, '0')}`;
+        };
+        const inputMesPdfOblig = document.getElementById('mes-pdf-obligaciones');
+        if (inputMesPdfOblig && !inputMesPdfOblig.value) inputMesPdfOblig.value = mesActualLima();
+
+        const obtenerParamsReporte = (usarFiltroObligaciones = false) => {
+            let periodo = mesActualLima();
+            let filtro = 'todo';
             if (usarFiltroObligaciones) {
-                const a = document.getElementById('filtro-anio-asistente')?.value;
-                const m = document.getElementById('filtro-mes-asistente')?.value;
-                if (a && a !== 'todos' && m && m !== 'todos') periodo = `${a}-${String(m).padStart(2, '0')}`;
+                const mesPdf = document.getElementById('mes-pdf-obligaciones')?.value;
+                if (mesPdf && /^\d{4}-\d{2}$/.test(mesPdf)) {
+                    periodo = mesPdf;
+                } else {
+                    const a = document.getElementById('filtro-anio-asistente')?.value;
+                    const m = document.getElementById('filtro-mes-asistente')?.value;
+                    if (a && a !== 'todos' && m && m !== 'todos') periodo = `${a}-${String(m).padStart(2, '0')}`;
+                }
+                filtro = document.getElementById('filtro-pdf-obligaciones')?.value || 'todo';
             } else {
                 const mesPagados = document.getElementById('filtro-mes-pagados')?.value;
                 if (mesPagados && /^\d{4}-\d{2}$/.test(mesPagados)) periodo = mesPagados;
+                filtro = document.getElementById('filtro-pdf-pagados')?.value || 'todo';
             }
-            return periodo;
+            return { mes: periodo, filtro };
         };
         const abrirReporteMensual = (usarFiltroObligaciones = false) => {
-            const periodo = obtenerPeriodoReporte(usarFiltroObligaciones);
-            window.open(`/api/deudas/mensual?mes=${encodeURIComponent(periodo)}`, '_blank', 'noopener');
+            const { mes, filtro } = obtenerParamsReporte(usarFiltroObligaciones);
+            window.open(`/api/deudas/mensual?mes=${encodeURIComponent(mes)}&filtro=${encodeURIComponent(filtro)}`, '_blank', 'noopener');
         };
         const enviarReporteMensual = async (btn, usarFiltroObligaciones = false) => {
-            const mes = obtenerPeriodoReporte(usarFiltroObligaciones);
+            const { mes, filtro } = obtenerParamsReporte(usarFiltroObligaciones);
             await window.conCarga(btn, 'Enviando...', async () => {
                 try {
                     const r = await fetch('/api/deudas/enviar', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ mes })
+                        body: JSON.stringify({ mes, filtro })
                     });
                     const data = await r.json().catch(() => ({}));
                     if (!r.ok || !data.ok) throw new Error(data.mensaje || 'No se pudo enviar el reporte mensual.');

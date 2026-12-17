@@ -375,8 +375,17 @@
 
                         <!-- Footer con Paginación Asistente y Reporte Mensual separado -->
                         <div class="p-2.5 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 flex-shrink-0">
-                            <div class="flex items-center gap-3 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
                                 <span id="info-paginacion-asistente">Mostrando 0 registros</span>
+                                <span class="hidden sm:inline text-slate-300">|</span>
+                                <input type="month" id="mes-pdf-obligaciones" title="Mes del reporte PDF"
+                                    class="px-2 py-1 rounded border border-slate-300 bg-white text-xs text-slate-700 font-medium">
+                                <select id="filtro-pdf-obligaciones" title="Qué incluir en el reporte PDF"
+                                    class="px-2 py-1 rounded border border-slate-300 bg-white text-xs text-slate-700 font-medium">
+                                    <option value="todo" selected>PDF: Todo (Pagos y Deudas)</option>
+                                    <option value="pagados">PDF: Solo Pagos del mes</option>
+                                    <option value="pendientes">PDF: Solo Pendientes y Mora</option>
+                                </select>
                                 <button type="button" id="btn-reporte-mensual-obligaciones"
                                     class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 font-semibold text-xs transition-subtle whitespace-nowrap"
                                     title="Abrir reporte mensual PDF (incluye deudas pagadas y pendientes)">
@@ -646,6 +655,12 @@
                             </div>
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span id="resumen-pagados" class="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-1">0 pagos · S/ 0.00</span>
+                                <select id="filtro-pdf-pagados" title="Qué incluir en el reporte PDF"
+                                    class="px-2 py-1.5 rounded border border-slate-300 bg-white text-xs text-slate-700 font-medium">
+                                    <option value="todo" selected>PDF: Todo (Pagos y Deudas)</option>
+                                    <option value="pagados">PDF: Solo Pagos del mes</option>
+                                    <option value="pendientes">PDF: Solo Pendientes y Mora</option>
+                                </select>
                                 <button type="button" id="btn-reporte-mensual-asistente"
                                     class="border border-slate-400 bg-white hover:bg-slate-100 text-slate-800 font-semibold px-3 py-1.5 rounded text-xs transition-subtle flex items-center gap-1.5 shadow-xs whitespace-nowrap"
                                     title="Abrir reporte mensual PDF">

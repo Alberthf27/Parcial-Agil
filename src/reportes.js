@@ -252,9 +252,10 @@ function generarPDF(titulo, bloques, extras = null) {
     });
 }
 
-async function mensual(mes) {
+async function mensual(mes, filtro = 'todo') {
     exigir(typeof mes==='string' && /^20(2\d|3[0-5])-(0[1-9]|1[0-2])$/.test(mes) &&
         mes <= ahoraPeru().slice(0,7),'Periodo inválido o futuro.');
+    const modo = ['todo', 'pagados', 'pendientes'].includes(String(filtro || 'todo')) ? String(filtro || 'todo') : 'todo';
     const filas = await deudas();
     const hoy = ahoraPeru().slice(0, 10);
     const hoyMs = Date.parse(hoy + 'T00:00:00Z');
@@ -299,20 +300,38 @@ async function mensual(mes) {
         '    ' + d.descripcion + '   ·   ' + d.cantidad + ' x ' + soles(Math.round(d.precio*100)) +
         '   =   ' + soles(Documento.subtotal(d.cantidad,d.precio)));
     const detalle = o => [o.beneficiario, Documento.etiqueta(o), o.descripcion, soles(suma([o]))].filter(Boolean).join('  |  ');
-    return generarPDF((process.env.PAGOS_DEMO === 'true' ? 'DEMO · ' : '') + 'Reporte mensual · ' + mes, [
-        {titulo:'Ley de Mora y Penalidades acumuladas (TIM 0.03% diario · Art. 33 C.T.)   +'+soles(totalMoraCents),lineas:vencidasEnMora.length ?
-            vencidasEnMora.map(o=>`${o.fecha_vencimiento} (${o.diasMora} días mora) · ${o.beneficiario} | ${o.descripcion} | Capital ${soles(suma([o]))} | Penalidad est. +${soles(o.moraCents)}`)
-            : ['Sin deudas vencidas en mora al cierre del periodo.']},
-        {titulo:'Vencimientos del periodo   '+soles(totalMesCents),lineas:vencen.length ?
-            vencen.flatMap(o=>[o.fecha_vencimiento+' · '+o.estado.toUpperCase()+'   '+detalle(o), ...desglose(o)]) : ['Sin vencimientos.']},
-        {titulo:'Pagos registrados en el mes   '+soles(pagadoMesCents),lineas:pagos.length ?
-            pagos.flatMap(o=>[detalle(o)+'\n'+[o.fecha_pago,o.metodo_pago || 'Método sin registrar','Operación '+(o.nro_operacion || 'sin registrar')].join('  |  '),
-                ...(o.fecha_vencimiento.startsWith(mes) ? [] : desglose(o))]) : ['Sin pagos.']},
-        {titulo:'Criterio del informe y marco de mora',lineas:[
-            'Corte: '+hoy+' (Lima). Acumulado impago incluye obligaciones del periodo y meses anteriores no liquidadas.',
+    const sufijoModo = modo === 'pagados' ? ' · Solo Pagos' : modo === 'pendientes' ? ' · Pendientes y Mora' : '';
+    const bloques = [];
+    if (modo !== 'pagados') {
+        bloques.push({
+            titulo:'Ley de Mora y Penalidades acumuladas (TIM 0.03% diario · Art. 33 C.T.)   +'+soles(totalMoraCents),
+            lineas:vencidasEnMora.length ?
+                vencidasEnMora.map(o=>`${o.fecha_vencimiento} (${o.diasMora} días mora) · ${o.beneficiario} | ${o.descripcion} | Capital ${soles(suma([o]))} | Penalidad est. +${soles(o.moraCents)}`)
+                : ['Sin deudas vencidas en mora al cierre del periodo.']
+        });
+        const vencenFiltradas = modo === 'pendientes' ? vencen.filter(o => o.estado === 'pendiente') : vencen;
+        bloques.push({
+            titulo:(modo === 'pendientes' ? 'Deudas pendientes del periodo   ' : 'Vencimientos del periodo   ')+soles(suma(vencenFiltradas)),
+            lineas:vencenFiltradas.length ?
+                vencenFiltradas.flatMap(o=>[o.fecha_vencimiento+' · '+o.estado.toUpperCase()+'   '+detalle(o), ...desglose(o)]) : ['Sin vencimientos pendientes.']
+        });
+    }
+    if (modo !== 'pendientes') {
+        bloques.push({
+            titulo:'Pagos registrados en el mes   '+soles(pagadoMesCents),
+            lineas:pagos.length ?
+                pagos.flatMap(o=>[detalle(o)+'\n'+[o.fecha_pago,o.metodo_pago || 'Método sin registrar','Operación '+(o.nro_operacion || 'sin registrar')].join('  |  '),
+                    ...(o.fecha_vencimiento.startsWith(mes) ? [] : desglose(o))]) : ['Sin pagos registrados en el mes.']
+        });
+    }
+    bloques.push({
+        titulo:'Criterio del informe y marco de mora',
+        lineas:[
+            'Corte: '+hoy+' (Lima). Filtro aplicado: '+(modo === 'pagados' ? 'Solo pagos realizados del mes.' : modo === 'pendientes' ? 'Solo deudas pendientes y mora acumulada.' : 'Completo (vencimientos, pagos del mes y acumulado impago).'),
             'Base legal referencial: Interés moratorio de 0.03% diario (0.9% mensual, TIM SUNAT / Art. 33 Código Tributario) sobre capital vencido sin alterar el comprobante original.'
-        ]}
-    ], { kpis, serie6m, categorias });
+        ]
+    });
+    return generarPDF((process.env.PAGOS_DEMO === 'true' ? 'DEMO · ' : '') + 'Reporte mensual · ' + mes + sufijoModo, bloques, { kpis, serie6m, categorias });
 }
 
 function smtpEnv() {
@@ -452,12 +471,12 @@ async function enviarPrueba(destino) {
     await enviarPorHttpsApi({...smtp,correoDestino:destino,content,prueba:true});
 }
 
-async function enviar(mes, destino) {
+async function enviar(mes, destino, filtro = 'todo') {
     const smtp = await obtenerSmtp();
     exigir(smtp,'Falta configurar el correo (puedes hacerlo en el módulo Configuración).',503);
     const correoDestino = typeof destino === 'string' && destino.trim() ? destino.trim() : await correoGuardado();
     exigir(correoDestino && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoDestino),'Ingresa un correo destinatario válido para recibir el reporte PDF.',400);
-    const content = await mensual(mes);
+    const content = await mensual(mes, filtro);
     if (smtp.apiKey) {
         await enviarPorHttpsApi({ ...smtp, correoDestino, mes, content });
         return correoDestino;

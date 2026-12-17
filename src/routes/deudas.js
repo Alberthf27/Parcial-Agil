@@ -112,7 +112,7 @@ router.get('/anual',admin,ruta(async(req,res)=>{
     res.json({meses:reportes.anual(await reportes.deudas()),correo:await reportes.smtpListoAsync()});
 }));
 router.get('/mensual',ruta(async(req,res)=>{
-    const pdf = await reportes.mensual(req.query.mes);
+    const pdf = await reportes.mensual(req.query.mes, req.query.filtro);
     res.type('application/pdf').set('Content-Disposition','inline; filename="deudas-'+req.query.mes+'.pdf"').send(pdf);
 }));
 router.post('/probar-correo',admin,ruta(async(req,res)=>{
@@ -121,8 +121,8 @@ router.post('/probar-correo',admin,ruta(async(req,res)=>{
 }));
 router.post('/enviar',ruta(async(req,res)=>{
     const destino = req.session.usuario?.rol === 'gerente' ? req.body.destino : undefined;
-    const destinatario = await reportes.enviar(req.body.mes, destino);
-    await auditoria.registrar(req, 'reporte.enviado', `Reporte PDF ${req.body.mes} enviado a ${destinatario}`);
+    const destinatario = await reportes.enviar(req.body.mes, destino, req.body.filtro);
+    await auditoria.registrar(req, 'reporte.enviado', `Reporte PDF ${req.body.mes} (${req.body.filtro || 'todo'}) enviado a ${destinatario}`);
     res.json({ok:true, destinatario});
 }));
 
