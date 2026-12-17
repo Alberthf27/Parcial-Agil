@@ -21,13 +21,50 @@ async function deudas() {
 }
 
 function anual(filas, actual = ahoraPeru().slice(0,7)) {
+    const hoy = ahoraPeru().slice(0, 10);
+    const hoyMs = Date.parse(hoy + 'T00:00:00Z');
     return Array.from({length:12}, (_,i) => {
         const mes = mesRelativo(actual,i-11);
         const grupo = filas.filter(o => o.estado !== 'anulado' && o.fecha_vencimiento.startsWith(mes));
         const pendientes = grupo.filter(o => o.estado === 'pendiente');
-        return {mes,total:suma(grupo)/100, saldo:suma(pendientes)/100,
-            pendientes:pendientes.map(o => ({id:o.id,fecha:o.fecha_vencimiento,concepto:o.descripcion,
-                proveedor:o.beneficiario,monto:Number(o.monto),documento:Documento.etiqueta(o),detalles:o.detalles || []}))};
+        let enMoraCount = 0;
+        let vencidoCents = 0;
+        let moraLegalCents = 0;
+        const pendientesDetalle = pendientes.map(o => {
+            const vtoMs = Date.parse(o.fecha_vencimiento + 'T00:00:00Z');
+            const diasMora = (Number.isFinite(vtoMs) && vtoMs < hoyMs)
+                ? Math.floor((hoyMs - vtoMs) / 86400000)
+                : 0;
+            const montoCents = Math.round(Number(o.monto) * 100);
+            // Interés moratorio legal referencial: 0.03% diario (0.9% mensual, TIM SUNAT / Art. 33 C.T.)
+            const moraCents = diasMora > 0 ? Math.round(montoCents * 0.0003 * diasMora) : 0;
+            if (diasMora > 0) {
+                enMoraCount++;
+                vencidoCents += montoCents;
+                moraLegalCents += moraCents;
+            }
+            return {
+                id: o.id,
+                fecha: o.fecha_vencimiento,
+                concepto: o.descripcion,
+                proveedor: o.beneficiario,
+                monto: Number(o.monto),
+                documento: Documento.etiqueta(o),
+                detalles: o.detalles || [],
+                diasMora,
+                enMora: diasMora > 0,
+                moraLegal: moraCents / 100
+            };
+        });
+        return {
+            mes,
+            total: suma(grupo)/100,
+            saldo: suma(pendientes)/100,
+            enMoraCount,
+            vencido: vencidoCents / 100,
+            moraLegal: moraLegalCents / 100,
+            pendientes: pendientesDetalle
+        };
     });
 }
 

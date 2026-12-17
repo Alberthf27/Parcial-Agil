@@ -48,10 +48,17 @@ window.Deudas = (() => {
         const resumen = el('resumen-mes-anual');
         if (resumen) {
             resumen.replaceChildren();
+            const enMora = Number(item.enMoraCount || 0);
+            const moraLegal = Number(item.moraLegal || 0);
             for (const [titulo, valor, clase] of [
                 ['Total del mes', formatMoney(item.total), 'bg-slate-50 border-slate-200 text-slate-900'],
                 ['Ya liquidado (ver PDF)', formatMoney(liquidado), 'bg-emerald-50 border-emerald-200 text-emerald-800'],
-                ['Pendiente por pagar', formatMoney(item.saldo), 'bg-blue-50 border-blue-200 text-blue-900']
+                ['Pendiente por pagar', formatMoney(item.saldo), 'bg-blue-50 border-blue-200 text-blue-900'],
+                [
+                    enMora > 0 ? `Mora legal (${enMora} venc.) · 0.03%/día` : 'Mora legal (0.03%/día)',
+                    enMora > 0 ? `+ ${formatMoney(moraLegal)}` : 'S/ 0.00 · Al día',
+                    enMora > 0 ? 'bg-rose-50 border-rose-300 text-rose-800' : 'bg-slate-50 border-slate-200 text-slate-600'
+                ]
             ]) {
                 const card = document.createElement('div');
                 card.className = 'rounded border p-2.5 ' + clase;
@@ -84,12 +91,13 @@ window.Deudas = (() => {
 
         const tabla = document.createElement('table');
         tabla.className = 'w-full text-left dense-table border border-slate-200 rounded';
-        tabla.innerHTML = '<thead><tr><th>Vencimiento</th><th>Beneficiario</th><th>Concepto</th><th>Comprobante</th><th class="text-right">Importe</th></tr></thead>';
+        tabla.innerHTML = '<thead><tr><th>Vencimiento</th><th>Beneficiario</th><th>Concepto</th><th>Comprobante</th><th class="text-right">Importe</th><th class="text-right">Mora / Penalidad</th></tr></thead>';
         const tbody = document.createElement('tbody');
         for (const deuda of visibles) {
             const tr = document.createElement('tr');
+            if (deuda.enMora) tr.className = 'bg-rose-50/60';
             const tdFecha = document.createElement('td');
-            tdFecha.className = 'font-mono-numbers text-xs text-slate-600';
+            tdFecha.className = 'font-mono-numbers text-xs ' + (deuda.enMora ? 'text-rose-700 font-bold' : 'text-slate-600');
             tdFecha.textContent = formatFechaDDMMAA(deuda.fecha);
 
             const tdProv = document.createElement('td');
@@ -117,7 +125,21 @@ window.Deudas = (() => {
             tdMonto.className = 'text-right font-mono-numbers font-semibold text-xs text-slate-900';
             tdMonto.textContent = formatMoney(deuda.monto);
 
-            tr.append(tdFecha, tdProv, tdConcepto, tdDoc, tdMonto);
+            const tdMora = document.createElement('td');
+            tdMora.className = 'text-right whitespace-nowrap text-xs';
+            if (deuda.enMora) {
+                const badge = document.createElement('span');
+                badge.className = 'inline-block px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300 font-mono font-semibold text-[11px]';
+                badge.textContent = `+ ${formatMoney(deuda.moraLegal || 0)} (${deuda.diasMora}d)`;
+                tdMora.append(badge);
+            } else {
+                const ok = document.createElement('span');
+                ok.className = 'text-[11px] text-emerald-700 font-medium';
+                ok.textContent = 'Al día';
+                tdMora.append(ok);
+            }
+
+            tr.append(tdFecha, tdProv, tdConcepto, tdDoc, tdMonto, tdMora);
             tbody.append(tr);
         }
         tabla.append(tbody);
@@ -148,7 +170,9 @@ window.Deudas = (() => {
         for (const item of meses) {
             const b = document.createElement('button');
             const liquidado = Math.max(0, +(item.total - item.saldo).toFixed(2));
-            b.title = `${item.mes}\nTotal: ${formatMoney(item.total)}\nLiquidado: ${formatMoney(liquidado)}\nPendiente: ${formatMoney(item.saldo)} (${item.pendientes.length})`;
+            const tieneMora = Number(item.enMoraCount || 0) > 0;
+            b.title = `${item.mes}\nTotal: ${formatMoney(item.total)}\nLiquidado: ${formatMoney(liquidado)}\nPendiente: ${formatMoney(item.saldo)} (${item.pendientes.length})` +
+                (tieneMora ? `\nEN MORA: ${item.enMoraCount} deuda(s) · Penalidad est.: +${formatMoney(item.moraLegal || 0)}` : '');
             const valor=valorMes(item);
             b.setAttribute('aria-label',b.title.replaceAll('\n',' · '));
             const alturaTotal = valor ? Math.max(4, Math.round(130 * valor / max)) : 0;
@@ -161,6 +185,7 @@ window.Deudas = (() => {
             if (alturaPend > 0) {
                 const p = document.createElement('div');
                 p.className = 'barra-pendiente';
+                if (tieneMora) p.style.background = '#dc2626';
                 p.style.height = alturaPend + 'px';
                 barra.append(p);
             }
@@ -173,12 +198,18 @@ window.Deudas = (() => {
 
             const fecha = new Date(item.mes + '-01T12:00:00');
             const labelMonto = document.createElement('span');
-            labelMonto.className = 'font-semibold text-[10px]';
+            labelMonto.className = 'font-semibold text-[10px]' + (tieneMora ? ' text-rose-700' : '');
             labelMonto.textContent = valor.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
             const labelMes = document.createElement('span');
-            labelMes.className = 'capitalize text-[11px]';
+            labelMes.className = 'capitalize text-[11px]' + (tieneMora ? ' text-rose-700 font-bold' : '');
             labelMes.textContent = fecha.toLocaleDateString('es-PE',{month:'short',year:'2-digit'});
 
+            if (tieneMora) {
+                const badgeMora = document.createElement('span');
+                badgeMora.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white uppercase tracking-tight';
+                badgeMora.textContent = 'MORA';
+                b.append(badgeMora);
+            }
             b.append(labelMonto,barra,labelMes);
             b.onclick = () => detalle(item,b);
             barras.append(b);
